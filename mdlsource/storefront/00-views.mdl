@@ -115,6 +115,40 @@ CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."ConfirmView" (
   "OvenTitle": String(80), "OvenText": String(100), "PaymentLabel": String(40), "PaidLabel": String(40), "TransactionId": String(30), "Email": String(120), "TokenPath": String(60), "TrackingLink": String(200)
 );
 
+/** Everything the tracking page shows about one order of this visitor. */
+CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."TrackView" (
+  "IsFound": Boolean DEFAULT false, "IsGone": Boolean DEFAULT false, "OrderNumber": Integer DEFAULT 0, "OrderLabel": String(20), "HeadText": String(200), "HashLabel": String(10), "IsDelivery": Boolean DEFAULT true, "IsFinal": Boolean DEFAULT false,
+  "StatusLabel": String(20), "StatusText": String(40), "StatusClass": String(20),
+  "Banner": String(10), "BannerTitle": String(60), "BannerText": String(500),
+  "FillStyle": String(30), "Class1": String(40), "Class2": String(40), "Class3": String(40), "Class4": String(40), "Class5": String(40),
+  "Time1": String(8), "Time2": String(8), "Time3": String(8), "Time4": String(8), "Time5": String(8), "Label4": String(20), "Label5": String(20), "Sub4": String(40), "Sub5": String(40),
+  "DetailText": String(300), "ProgressKind": String(6), "ProgressLabel": String(6), "ProgressStyle": String(30),
+  "MapState": String(10), "IsCourierOnMap": Boolean DEFAULT false, "CourierStyle": String(60), "PinLabel": String(80), "MapHint": String(100),
+  "HasEta": Boolean DEFAULT false, "EtaLabel": String(20), "EtaMark": String(40), "EtaClock": String(60), "DistanceLabel": String(20),
+  "HasCourier": Boolean DEFAULT false, "CourierHandle": String(40), "CourierText": String(120), "CourierStatus": String(60),
+  "ReadyTitle": String(40), "ReadyText": String(60), "CanRollback": Boolean DEFAULT false, "RefusalText": String(120), "IsConfirming": Boolean DEFAULT false, "ConfirmText": String(300)
+);
+
+/** Amounts, address and payment of an order as text; they never change after the order was placed. */
+CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."ReceiptView" (
+  "IsFound": Boolean DEFAULT false, "OrderNumber": Integer DEFAULT 0, "OrderLabel": String(20), "CommitHash": String(7), "AuthorText": String(250), "DateText": String(100), "IsDelivery": Boolean DEFAULT true,
+  "StatusLabel": String(20), "StatusText": String(40), "StatusClass": String(20), "IsCancelled": Boolean DEFAULT false, "CancelText": String(500),
+  "SubtotalLabel": String(20), "HasDiscount": Boolean DEFAULT false, "DiscountTitle": String(60), "DiscountLabel": String(20), "FeeLabel": String(60), "TaxLabel": String(20), "TipTitle": String(40), "TipLabel": String(20), "TotalLabel": String(20),
+  "PaymentLabel": String(40), "PaymentState": String(20), "PaymentClass": String(20), "TransactionText": String(120), "PaidText": String(60), "RefundText": String(200),
+  "AddressText": String(200), "CityText": String(100), "DeliveryNotes": String(140), "CourierText": String(80), "ContactPhone": String(20)
+);
+
+CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."ReceiptRow" (
+  "ProductName": String(80), "SubText": String(160), "ChoicesHtml": String(4000), "Modifiers": String(1000), "AllergenText": String(400), "Quantity": Integer DEFAULT 1, "UnitPriceLabel": String(20), "LineTotalLabel": String(20)
+);
+
+CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."HistoryRow" ( "TimeLabel": String(8), "StatusLabel": String(20), "StatusText": String(40), "StatusClass": String(20) );
+
+/** The lookup form, also used for tracking links that lead nowhere. */
+CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."LookupView" (
+  "NumberText": String(20), "Email": String(120), "NumberError": String(100), "EmailError": String(100), "ProblemTitle": String(40), "ProblemText": String(200), "OrderLabel": String(20)
+);
+
 GRANT READ *, WRITE ("SearchText") ON ENTITY Storefront."ShellView" TO Storefront."Guest";
 GRANT READ * ON ENTITY Storefront."HomeView" TO Storefront."Guest";
 GRANT READ * ON ENTITY Storefront."Notice" TO Storefront."Guest";
@@ -130,3 +164,8 @@ GRANT READ * ON ENTITY Storefront."CartRow" TO Storefront."Guest";
 GRANT READ *, WRITE ("ContactName", "ContactEmail", "ContactPhone", "AddressLine1", "AddressLine2", "City", "StateCode", "ZipCode", "DeliveryNotes") ON ENTITY Storefront."CheckoutView" TO Storefront."Guest";
 GRANT READ *, WRITE ("PaymentMethod", "TestCard", "IsConfirming") ON ENTITY Storefront."PaymentView" TO Storefront."Guest";
 GRANT READ *, WRITE ("TrackingLink") ON ENTITY Storefront."ConfirmView" TO Storefront."Guest";
+GRANT READ *, WRITE ("IsConfirming") ON ENTITY Storefront."TrackView" TO Storefront."Guest";
+GRANT READ * ON ENTITY Storefront."ReceiptView" TO Storefront."Guest";
+GRANT READ * ON ENTITY Storefront."ReceiptRow" TO Storefront."Guest";
+GRANT READ * ON ENTITY Storefront."HistoryRow" TO Storefront."Guest";
+GRANT READ *, WRITE ("NumberText", "Email") ON ENTITY Storefront."LookupView" TO Storefront."Guest";

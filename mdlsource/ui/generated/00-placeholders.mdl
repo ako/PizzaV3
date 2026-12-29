@@ -23,6 +23,7 @@ CREATE PAGE IF NOT EXISTS Storefront.Confirmation FOLDER 'Checkout' (Title: 'Ord
 CREATE PAGE IF NOT EXISTS Storefront.NotFound FOLDER 'Errors' (Title: 'Page not found — Git Pizza MxDev', Layout: Atlas_Core.Atlas_Default) { };
 CREATE PAGE IF NOT EXISTS Storefront.ServerError FOLDER 'Errors' (Title: 'Unexpected error — Git Pizza MxDev', Layout: Atlas_Core.Atlas_Default) { };
 CREATE PAGE IF NOT EXISTS Storefront.Tracking FOLDER 'Tracking' (Title: 'Track order — Git Pizza MxDev', Layout: Atlas_Core.Atlas_Default, Params: ( $OrderLabel: String )) { };
+CREATE PAGE IF NOT EXISTS Storefront.Tracking_Link FOLDER 'Tracking' (Title: 'Track order — Git Pizza MxDev', Layout: Atlas_Core.Atlas_Default, Params: ( $Token: String )) { };
 CREATE PAGE IF NOT EXISTS Storefront.Track_Lookup FOLDER 'Tracking' (Title: 'Find order — Git Pizza MxDev', Layout: Atlas_Core.Atlas_Default) { };
 CREATE PAGE IF NOT EXISTS Storefront.Receipt FOLDER 'Tracking' (Title: 'Receipt — Git Pizza MxDev', Layout: Atlas_Core.Atlas_Default, Params: ( $OrderLabel: String )) { };
 
@@ -49,3 +50,9 @@ BEGIN
   SHOW PAGE Storefront.Tracking (OrderLabel = $OrderLabel);
 END;
 GRANT EXECUTE ON NANOFLOW Storefront.Tracking_Show TO Storefront."Guest";
+
+CREATE OR MODIFY NANOFLOW Storefront.Receipt_Show ($OrderLabel: String) FOLDER 'Tracking'
+BEGIN
+  SHOW PAGE Storefront.Receipt (OrderLabel = $OrderLabel);
+END;
+GRANT EXECUTE ON NANOFLOW Storefront.Receipt_Show TO Storefront."Guest";

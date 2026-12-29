@@ -68,6 +68,24 @@
         );
     }
 
+    // The order log follows new lines, unless the reader has scrolled up (US-123).
+    window.setInterval(function () {
+        document.querySelectorAll(".g-logbox").forEach(function (box) {
+            if (!box.gpFollows) {
+                box.gpFollows = "yes";
+                box.addEventListener("scroll", function () {
+                    box.gpFollows = box.scrollTop + box.clientHeight >= box.scrollHeight - 12 ? "yes" : "no";
+                });
+            }
+            if (box.gpHeight !== box.scrollHeight) {
+                box.gpHeight = box.scrollHeight;
+                if (box.gpFollows === "yes") {
+                    box.scrollTop = box.scrollHeight;
+                }
+            }
+        });
+    }, 500);
+
     // Counts down between two answers of the server; "seconds|mark" changes with every answer.
     window.setInterval(function () {
         document.querySelectorAll("[data-countdown]").forEach(function (element) {

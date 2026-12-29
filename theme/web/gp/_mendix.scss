@@ -184,3 +184,13 @@ li:last-child > .g-ing { border-bottom: 0; }
 .g-head-close { margin: -10px -6px -10px 0; padding: 0 8px; min-width: 32px; }
 .g-linkbox { flex: 1; width: 0; min-width: 0; min-height: 44px; padding: 10px 12px; font-size: 14px; line-height: 22px; white-space: nowrap; overflow: hidden; user-select: all; background: var(--surface-highest); border: 1px solid var(--border); border-radius: var(--r-sm); }
 .g-switch-type { min-height: 32px; }
+
+// Tracking and receipt
+.g-map-line { position: absolute; inset: 0; z-index: 1; }
+.g-map-line line { stroke: var(--info); stroke-width: 2; stroke-dasharray: 6 5; opacity: 0.8; }
+.g-map-hint { position: absolute; left: 12px; bottom: 10px; z-index: 2; background: var(--surface-lowest); padding: 4px 8px; }
+.g-map-pin.g-courier { transition: left 1000ms linear, top 1000ms linear; }
+.g-progress.g-route > .g-i { background: var(--info); }
+@media (prefers-reduced-motion: reduce) { .g-map-pin.g-courier, .g-progress > .g-i { transition: none; } }
+.g-table { display: table; } .g-tr { display: table-row; } .g-th, .g-td { display: table-cell; }
+.g-print-logo { height: 40px; width: auto; margin-bottom: 16px; }
