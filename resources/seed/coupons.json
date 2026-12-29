@@ -1,0 +1,5 @@
+[
+  {"Code":"GITHUB_STUDENT","Description":"Student discount: 15% off, up to $10.","CouponType":"PERCENT","PercentOff":15,"MaxDiscount":"10.00","MinSubtotal":"20.00","ValidUntil":"2027-06-30T23:59:00-07:00","IsDeliveryOnly":false},
+  {"Code":"FREE_DISPATCH","Description":"Free delivery on this order.","CouponType":"FREE_DELIVERY","PercentOff":0,"MinSubtotal":"15.00","IsDeliveryOnly":true},
+  {"Code":"HOTFIX10","Description":"10% off (October hotfix sale).","CouponType":"PERCENT","PercentOff":10,"MinSubtotal":"0.00","ValidUntil":"2026-10-31T23:59:00-07:00","IsDeliveryOnly":false}
+]

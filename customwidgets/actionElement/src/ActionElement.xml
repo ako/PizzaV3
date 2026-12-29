@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<widget id="com.gitpizza.widgets.actionelement.ActionElement" pluginWidget="true" needsEntityContext="false" offlineCapable="true" supportedPlatform="Web" xmlns="http://www.mendix.com/widget/1.0/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mendix.com/widget/1.0/ ../node_modules/mendix/custom_widget.xsd">
+    <name>Action element</name>
+    <description>Accessible button or link around any content, with busy, disabled and ARIA state.</description>
+    <properties>
+        <propertyGroup caption="General">
+            <property key="content" type="widgets" required="false"><caption>Content</caption><description /></property>
+            <property key="onClickAction" type="action"><caption>On click</caption><description>Ignored while a previous click is still being handled</description></property>
+            <property key="asLink" type="boolean" defaultValue="false"><caption>Render as link</caption><description /></property>
+            <property key="href" type="textTemplate" required="false"><caption>Link address</caption><description>Shown address of a link; the click itself runs the action</description></property>
+            <property key="disabledWhen" type="expression" required="false" defaultValue="false"><caption>Disabled</caption><description /><returnType type="Boolean" /></property>
+            <property key="disabledFocusable" type="boolean" defaultValue="false"><caption>Keep focusable when disabled</caption><description>Uses aria-disabled, so the hint stays reachable</description></property>
+        </propertyGroup>
+        <propertyGroup caption="Accessibility">
+            <property key="label" type="textTemplate" required="false"><caption>Accessible name</caption><description /></property>
+            <property key="hint" type="textTemplate" required="false"><caption>Tooltip</caption><description /></property>
+            <property key="roleName" type="string" required="false"><caption>Role</caption><description /></property>
+            <property key="stateName" type="enumeration" defaultValue="none">
+                <caption>ARIA state</caption><description />
+                <enumerationValues>
+                    <enumerationValue key="none">None</enumerationValue>
+                    <enumerationValue key="pressed">aria-pressed</enumerationValue>
+                    <enumerationValue key="selected">aria-selected</enumerationValue>
+                    <enumerationValue key="checked">aria-checked</enumerationValue>
+                    <enumerationValue key="current">aria-current (page)</enumerationValue>
+                    <enumerationValue key="expanded">aria-expanded</enumerationValue>
+                </enumerationValues>
+            </property>
+            <property key="stateValue" type="expression" required="false" defaultValue="false"><caption>State is on</caption><description /><returnType type="Boolean" /></property>
+        </propertyGroup>
+    </properties>
+</widget>
