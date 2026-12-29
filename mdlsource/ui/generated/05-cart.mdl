@@ -204,7 +204,7 @@ CREATE OR MODIFY PAGE Storefront.Cart FOLDER 'Cart' (Title: 'Cart — Git Pizza 
               }
               container c129 {
                 dynamictext t130 (Content: 'Add {1} more for ', ContentParams: ({1} = MissingLabel))
-                dynamictext t131 (Content: 'FREE_DISPATCH', Class: 'g-code')
+                dynamictext t131 (Content: 'FREE_DISPATCH', Class: 'g-code-inline')
                 dynamictext t132 (Content: ' (free delivery from {1}).', ContentParams: ({1} = LimitLabel))
               }
             }
@@ -212,7 +212,7 @@ CREATE OR MODIFY PAGE Storefront.Cart FOLDER 'Cart' (Title: 'Cart — Git Pizza 
               container i134 (Class: 'g-ms gi-local_shipping') {
               }
               container c135 {
-                dynamictext t136 (Content: 'FREE_DISPATCH', Class: 'g-code')
+                dynamictext t136 (Content: 'FREE_DISPATCH', Class: 'g-code-inline')
                 dynamictext t137 (Content: ' unlocked: delivery is free for this order.')
               }
             }
@@ -275,7 +275,7 @@ CREATE OR MODIFY PAGE Storefront.Cart FOLDER 'Cart' (Title: 'Cart — Git Pizza 
               }
               dynamictext t175 (Content: 'rm -rf MANIFEST.LOCK?', RenderMode: H2, Class: 'g-t-h3')
             }
-            dynamictext t176 (Content: 'This removes all {1} items and the coupon from your cart.', ContentParams: ({1} = ItemCount), Class: 'g-text g-modal-body g-t-small g-c-secondary')
+            dynamictext t176 (Content: 'This removes all items ({1}) and the coupon from your cart.', ContentParams: ({1} = ItemCount), Class: 'g-text g-modal-body g-t-small g-c-secondary')
             container c177 (Class: 'g-modal-foot') {
               actionelement a178 (Class: 'g-btn g-btn-ghost', OnClick: CALL NANOFLOW Storefront.Cart_ToggleConfirm(View=$currentObject)) {
                 template s179 {

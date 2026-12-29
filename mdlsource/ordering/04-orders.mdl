@@ -65,6 +65,41 @@ BEGIN
   RETURN $Checkout/ErrorCount = 0;
 END;
 
+/** A new checkout with what the session filled in before. */
+CREATE OR MODIFY MICROFLOW Ordering."Checkout_Load" ($Session: Ordering."GuestSession") RETURNS Ordering."Checkout" AS $Checkout FOLDER 'Checkout'
+BEGIN
+  $Token = CALL JAVA ACTION Ordering."Hex_Random" (Length = 32);
+  $Checkout = CREATE Ordering."Checkout" ("SubmitToken" = $Token, "OrderType" = $Session/OrderType);
+  RETRIEVE $Draft FROM Ordering."CheckoutDraft" WHERE Ordering.CheckoutDraft_GuestSession = $Session FIRST;
+  IF $Draft != empty THEN
+    CHANGE $Checkout ("ContactName" = $Draft/ContactName, "ContactEmail" = $Draft/ContactEmail, "ContactPhone" = $Draft/ContactPhone, "AddressLine1" = $Draft/AddressLine1, "AddressLine2" = $Draft/AddressLine2,
+      "City" = $Draft/City, "StateCode" = $Draft/StateCode, "ZipCode" = $Draft/ZipCode, "DeliveryNotes" = $Draft/DeliveryNotes, "TipPercent" = $Draft/TipPercent, "PaymentMethod" = $Draft/PaymentMethod, "TestCard" = $Draft/TestCard);
+  END IF;
+  RETURN $Checkout;
+END;
+
+/** The draft of the session, a new one when there is none yet. */
+CREATE OR MODIFY MICROFLOW Ordering."CheckoutDraft_Get" ($Session: Ordering."GuestSession") RETURNS Ordering."CheckoutDraft" AS $Draft FOLDER 'Checkout'
+BEGIN
+  RETRIEVE $Existing FROM Ordering."CheckoutDraft" WHERE Ordering.CheckoutDraft_GuestSession = $Session FIRST;
+  IF $Existing != empty THEN
+    RETURN $Existing;
+  END IF;
+  $Draft = CREATE Ordering."CheckoutDraft" (Ordering.CheckoutDraft_GuestSession = $Session);
+  RETURN $Draft;
+END;
+
+/** Remembers the order type and everything filled in so far with the session. */
+CREATE OR MODIFY MICROFLOW Ordering."Checkout_Save" ($Session: Ordering."GuestSession", $Checkout: Ordering."Checkout") FOLDER 'Checkout'
+BEGIN
+  IF $Session/OrderType != $Checkout/OrderType THEN
+    CHANGE $Session ("OrderType" = $Checkout/OrderType) COMMIT;
+  END IF;
+  $Draft = CALL MICROFLOW Ordering."CheckoutDraft_Get" (Session = $Session);
+  CHANGE $Draft ("ContactName" = $Checkout/ContactName, "ContactEmail" = $Checkout/ContactEmail, "ContactPhone" = $Checkout/ContactPhone, "AddressLine1" = $Checkout/AddressLine1, "AddressLine2" = $Checkout/AddressLine2,
+    "City" = $Checkout/City, "StateCode" = $Checkout/StateCode, "ZipCode" = $Checkout/ZipCode, "DeliveryNotes" = $Checkout/DeliveryNotes, "TipPercent" = $Checkout/TipPercent, "PaymentMethod" = $Checkout/PaymentMethod, "TestCard" = $Checkout/TestCard) COMMIT;
+END;
+
 /** "(415) 555-0199" for any usual way to write a US number, or an empty text when it is not one. */
 CREATE OR MODIFY MICROFLOW Ordering."Phone_Normalize" ($Input: String) RETURNS String AS $Phone FOLDER 'Checkout'
 BEGIN
@@ -156,7 +191,7 @@ END;
 CREATE OR MODIFY MICROFLOW Ordering."Order_Place" ($Session: Ordering."GuestSession", $Checkout: Ordering."Checkout") RETURNS Ordering."CustomerOrder" AS $Order FOLDER 'Orders'
 BEGIN
   CALL JAVA ACTION Ordering."Object_Lock" (EntityType = Ordering."GuestSession", Target = $Session);
-  RETRIEVE $Existing FROM Ordering."CustomerOrder" WHERE SubmitToken = $Checkout/SubmitToken and IsOpen = true FIRST;
+  RETRIEVE $Existing FROM Ordering."CustomerOrder" WHERE SubmitToken = $Checkout/SubmitToken and IsOpen = true and OrderStatus != 'PAYMENT_FAILED' FIRST;
   IF $Existing != empty and $Checkout/SubmitToken != empty THEN
     RETURN $Existing;
   END IF;
@@ -259,6 +294,8 @@ BEGIN
   IF $Access != empty THEN
     RETRIEVE $Session FROM $Access/Ordering.OrderAccess_GuestSession;
     CALL MICROFLOW Ordering."Cart_Clear" (Session = $Session);
+    RETRIEVE $Drafts FROM Ordering."CheckoutDraft" WHERE Ordering.CheckoutDraft_GuestSession = $Session;
+    DELETE $Drafts;
   END IF;
 END;
 

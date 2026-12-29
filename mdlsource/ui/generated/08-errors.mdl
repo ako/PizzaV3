@@ -209,7 +209,7 @@ CREATE OR MODIFY PAGE Storefront.ServerError FOLDER 'Errors' (Title: 'Unexpected
               htmlelement h33 (tagName: 'p', Class: 'g-t-small g-c-secondary u-margin-8px-0-0') {
                 tagcontentcontainer s34 {
                   dynamictext t35 (Content: 'INCIDENT_ID: ')
-                  dynamictext t36 (Content: '{1}', ContentParams: ({1} = IncidentCode), Class: 'g-code')
+                  dynamictext t36 (Content: '{1}', ContentParams: ({1} = IncidentCode), Class: 'g-code-inline')
                 }
               }
             }

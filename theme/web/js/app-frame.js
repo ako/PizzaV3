@@ -68,6 +68,19 @@
         );
     }
 
+    // Counts down between two answers of the server; "seconds|mark" changes with every answer.
+    window.setInterval(function () {
+        document.querySelectorAll("[data-countdown]").forEach(function (element) {
+            var mark = element.getAttribute("data-countdown");
+            if (element.gpMark !== mark) {
+                element.gpMark = mark;
+                element.gpEnd = Date.now() + parseInt(mark, 10) * 1000;
+            }
+            var left = Math.max(0, Math.round((element.gpEnd - Date.now()) / 1000));
+            element.textContent = String(Math.floor(left / 60)).padStart(2, "0") + ":" + String(left % 60).padStart(2, "0");
+        });
+    }, 500);
+
     var attempts = 0;
     var timer = window.setInterval(function () {
         attempts++;

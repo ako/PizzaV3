@@ -222,7 +222,7 @@ class Generator:
         markup = attributes.pop("html", None)
         if markup:
             value, params = template(markup)
-            props += ["tagContentMode: 'innerHTML'", f"tagContentHTML: {value}", f"tagContentHTMLParams: {params}"]
+            props += ["tagContentMode: 'innerHTML'", f"tagContentHTML: {value}"] + ([f"tagContentHTMLParams: {params}"] if params else [])
         props += self.common(el)
 
         def body():

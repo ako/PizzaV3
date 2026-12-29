@@ -36,13 +36,10 @@ BEGIN
     "ProblemText" = $Problem, "IsBlocked" = $Problem != '');
 END;
 
-CREATE OR MODIFY MICROFLOW Storefront."Cart_ListRows" ($View: Storefront."CartView") RETURNS LIST OF Storefront."CartRow" AS $Rows FOLDER 'Cart'
+/** The lines of the cart as the drawer and the checkout show them. */
+CREATE OR MODIFY MICROFLOW Storefront."Cart_BuildRows" ($Session: Ordering."GuestSession") RETURNS LIST OF Storefront."CartRow" AS $Rows FOLDER 'Cart'
 BEGIN
   $Rows = CREATE LIST OF Storefront."CartRow";
-  IF not($View/HasItems) THEN
-    RETURN $Rows;
-  END IF;
-  $Session = CALL MICROFLOW Ordering."Session_Get" ();
   RETRIEVE $Lines FROM Ordering."CartLine" WHERE Ordering.CartLine_GuestSession = $Session SORT BY LineNo ASC;
   RETRIEVE $Products FROM Catalog."Product" WHERE Status = 'PUBLISHED';
   LOOP $Line IN $Lines BEGIN
@@ -56,6 +53,17 @@ BEGIN
       "IsPizza" = $IsPizza, "CanEdit" = $IsPizza and $Product != empty and $Product/IsOrderable, "IsAtLimit" = $Line/Quantity >= @Catalog.MaxQuantityPerLine);
     ADD $Row TO $Rows;
   END LOOP;
+  RETURN $Rows;
+END;
+
+CREATE OR MODIFY MICROFLOW Storefront."Cart_ListRows" ($View: Storefront."CartView") RETURNS LIST OF Storefront."CartRow" AS $Rows FOLDER 'Cart'
+BEGIN
+  IF not($View/HasItems) THEN
+    $None = CREATE LIST OF Storefront."CartRow";
+    RETURN $None;
+  END IF;
+  $Session = CALL MICROFLOW Ordering."Session_Get" ();
+  $Rows = CALL MICROFLOW Storefront."Cart_BuildRows" (Session = $Session);
   RETURN $Rows;
 END;
 
@@ -171,7 +179,12 @@ END;
 
 CREATE OR MODIFY NANOFLOW Storefront."Cart_Checkout" () FOLDER 'Cart'
 BEGIN
-  SHOW PAGE Storefront.Checkout WITH NumberOfPagesToClose = 1;
+  $IsThere = CALL JAVASCRIPT ACTION Storefront."Page_IsAt" (PathEnd = '/checkout');
+  IF $IsThere THEN
+    CLOSE PAGE;
+  ELSE
+    SHOW PAGE Storefront.Checkout WITH NumberOfPagesToClose = 1;
+  END IF;
 END;
 
 -- Access of the visitor: exactly the flows that pages and nanoflows call (maintained by tools/ui2mdl.py).

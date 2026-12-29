@@ -295,3 +295,15 @@ if (typeof index === "number" && index > 0) {
 }
 return false;
 $$;
+
+/** True when the address of the current page ends like this. */
+CREATE OR MODIFY JAVASCRIPT ACTION Storefront."Page_IsAt" FOLDER 'Browser' ( PathEnd: String NOT NULL ) RETURNS Boolean PLATFORM Web
+AS $$
+return window.location.pathname.endsWith(pathEnd);
+$$;
+
+/** Protocol and host of the shop, for links that visitors keep. */
+CREATE OR MODIFY JAVASCRIPT ACTION Storefront."Page_GetOrigin" FOLDER 'Browser' () RETURNS String PLATFORM Web
+AS $$
+return window.location.origin;
+$$;

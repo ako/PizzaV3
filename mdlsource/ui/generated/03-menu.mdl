@@ -122,7 +122,7 @@ CREATE OR MODIFY SNIPPET Storefront.Menu_Content FOLDER 'Menu' (Params: ( $View:
               htmlelement h82 (tagName: 'h2', Class: 'g-t-h3') {
                 tagcontentcontainer s83 {
                   dynamictext t84 (Content: 'No module in ')
-                  dynamictext t85 (Content: '{1}', ContentParams: ({1} = FileName), Class: 'g-code')
+                  dynamictext t85 (Content: '{1}', ContentParams: ({1} = FileName), Class: 'g-code-inline')
                   dynamictext t86 (Content: ' matches these filters.')
                 }
               }

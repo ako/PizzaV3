@@ -123,7 +123,7 @@
 // SCR-06
 .g-co { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 32px; margin-top: 28px; align-items: start; }
   .g-co-right { position: sticky; top: calc(var(--header-h) + var(--banner-h) + 16px); display: grid; gap: 16px; }
-  .g-fgrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; }
+  .g-fgrid { display: grid; align-items: start; grid-template-columns: repeat(6, 1fr); gap: 14px; }
   .g-s6 { grid-column: span 6; } .g-s4 { grid-column: span 4; } .g-s3 { grid-column: span 3; } .g-s2 { grid-column: span 2; } .g-s1 { grid-column: span 1; }
   .g-method { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .g-method .g-opt { align-items: center; text-align: center; min-height: 96px; }

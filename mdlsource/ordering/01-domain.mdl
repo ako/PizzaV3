@@ -56,6 +56,12 @@ CREATE OR MODIFY PERSISTENT ENTITY Ordering."CartLine" (
   "LineTotal": Decimal DEFAULT 0,
   "IsAvailable": Boolean DEFAULT true
 );
+/** What a visitor filled in at the checkout, kept while they look at the menu or edit a pizza; removed once the order is paid. */
+CREATE OR MODIFY PERSISTENT ENTITY Ordering."CheckoutDraft" (
+  "ContactName": String(80), "ContactEmail": String(120), "ContactPhone": String(30),
+  "AddressLine1": String(80), "AddressLine2": String(80), "City": String(60), "StateCode": String(2), "ZipCode": String(5), "DeliveryNotes": String(140),
+  "TipPercent": Integer DEFAULT 15, "PaymentMethod": Enumeration(Ordering."PaymentMethod"), "TestCard": Enumeration(Ordering."TestCard")
+);
 /** Hands out order numbers; the single row is locked while a number is taken. */
 CREATE OR MODIFY PERSISTENT ENTITY Ordering."OrderCounter" ( "LastNumber": Integer DEFAULT 1046 );
 
@@ -170,6 +176,7 @@ CREATE OR MODIFY PERSISTENT ENTITY Ordering."LogLine" (
 CREATE OR MODIFY PERSISTENT ENTITY Ordering."OrderAccess" ( "GrantedAt": DateTime, "WasPlaced": Boolean DEFAULT false );
 
 CREATE OR MODIFY ASSOCIATION Ordering."CartLine_GuestSession" FROM Ordering."CartLine" TO Ordering."GuestSession" ON DELETE CASCADE;
+CREATE OR MODIFY ASSOCIATION Ordering."CheckoutDraft_GuestSession" FROM Ordering."CheckoutDraft" TO Ordering."GuestSession" ON DELETE CASCADE;
 CREATE OR MODIFY ASSOCIATION Ordering."OrderAccess_GuestSession" FROM Ordering."OrderAccess" TO Ordering."GuestSession" ON DELETE CASCADE;
 CREATE OR MODIFY ASSOCIATION Ordering."OrderAccess_CustomerOrder" FROM Ordering."OrderAccess" TO Ordering."CustomerOrder" ON DELETE CASCADE;
 CREATE OR MODIFY ASSOCIATION Ordering."OrderLine_CustomerOrder" FROM Ordering."OrderLine" TO Ordering."CustomerOrder" ON DELETE CASCADE;

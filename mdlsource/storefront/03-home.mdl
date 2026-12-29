@@ -150,7 +150,7 @@ BEGIN
     IF $Count = 0 or $Index > $Total - $Count THEN
       $Time = CALL JAVA ACTION Ordering."StoreTime_Format" (Moment = $Line/LoggedAt, Pattern = 'HH:mm:ss');
       $Row = CREATE Storefront."LogRow" ("TimeLabel" = '[' + $Time + ']', "Tag" = '[' + $Line/Tag + ']', "Message" = $Line/Message,
-        "CssClass" = if $Line/Tone = Ordering.LogTone.SUCCESS then 'g-tag-success' else if $Line/Tone = Ordering.LogTone.WARNING or $Line/Tone = Ordering.LogTone.KITCHEN then 'g-tag-warn'
+        "CssClass" = if $Line/Tone = Ordering.LogTone.SUCCESS then 'g-tag-success' else if $Line/Tone = Ordering.LogTone.KITCHEN then 'g-tag-orange' else if $Line/Tone = Ordering.LogTone.WARNING then 'g-tag-warn'
           else if $Line/Tone = Ordering.LogTone.ERROR then 'g-tag-error' else if $Line/Tone = Ordering.LogTone.QUALITY then 'g-tag-qa' else 'g-tag-info');
       ADD $Row TO $Rows;
     END IF;
