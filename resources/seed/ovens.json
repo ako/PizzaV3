@@ -1,0 +1,16 @@
+[
+ {
+  "Code": "OVEN_01",
+  "DisplayName": "OVEN_01::CORE",
+  "TargetTemperature": 850,
+  "SlotCount": 3,
+  "IsOnline": true
+ },
+ {
+  "Code": "OVEN_02",
+  "DisplayName": "OVEN_02::CORE",
+  "TargetTemperature": 780,
+  "SlotCount": 3,
+  "IsOnline": true
+ }
+]

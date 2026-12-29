@@ -1,0 +1,208 @@
+mdl 1;
+-- Guest session, cart, coupons and totals (EP-04, BR-PRICE-04 to 11).
+
+/** The session of the current visitor; created at the first visit. */
+CREATE OR MODIFY MICROFLOW Ordering."Session_Get" () RETURNS Ordering."GuestSession" AS $Session FOLDER 'Session'
+BEGIN
+  RETRIEVE $Existing FROM Ordering."GuestSession" WHERE UserName = $currentUser/Name FIRST;
+  IF $Existing != empty THEN
+    RETURN $Existing;
+  END IF;
+  $Key = CALL JAVA ACTION Ordering."Hex_Random" (Length = 16);
+  $Session = CREATE Ordering."GuestSession" ("UserName" = $currentUser/Name, "SessionKey" = $Key, "StartedAt" = [%CurrentDateTime%]) COMMIT;
+  RETURN $Session;
+END;
+
+/** A cart line as a build, calculated against the current catalog. */
+CREATE OR MODIFY MICROFLOW Ordering."CartLine_ToBuild" ($CartLine: Ordering."CartLine") RETURNS Catalog."Build" AS $Build FOLDER 'Cart'
+BEGIN
+  $Build = CREATE Catalog."Build" ("ProductCode" = $CartLine/ProductCode, "Size" = $CartLine/Size, "CrustCode" = $CartLine/CrustCode, "SauceCode" = $CartLine/SauceCode,
+    "CheeseCode" = $CartLine/CheeseCode, "ExtraCodes" = $CartLine/ExtraCodes, "RemovedCodes" = $CartLine/RemovedCodes, "Quantity" = $CartLine/Quantity);
+  CALL MICROFLOW Catalog."Build_Recalculate" (Build = $Build);
+  RETURN $Build;
+END;
+
+/** Copies choices and calculated values of a build to a cart line. */
+CREATE OR MODIFY MICROFLOW Ordering."CartLine_Fill" ($CartLine: Ordering."CartLine", $Build: Catalog."Build", $Quantity: Integer) FOLDER 'Cart'
+BEGIN
+  CHANGE $CartLine ("ProductCode" = $Build/ProductCode, "Size" = $Build/Size, "CrustCode" = $Build/CrustCode, "SauceCode" = $Build/SauceCode, "CheeseCode" = $Build/CheeseCode,
+    "ExtraCodes" = $Build/ExtraCodes, "RemovedCodes" = $Build/RemovedCodes, "ConfigKey" = $Build/ConfigKey, "Quantity" = $Quantity,
+    "ProductName" = $Build/ProductName, "RealName" = $Build/RealName, "ModuleKey" = $Build/ModuleKey, "ImageFile" = $Build/ImageFile, "AltText" = $Build/AltText,
+    "Category" = $Build/Category, "Modifiers" = $Build/Modifiers, "AllergenText" = $Build/AllergenText, "UnitPrice" = $Build/UnitPrice,
+    "LineTotal" = $Build/UnitPrice * $Quantity, "IsAvailable" = $Build/IsAvailable) COMMIT;
+END;
+
+/** Checks every line against the current catalog; runs whenever the cart or the checkout is shown and before an order is placed (BR-ORD-03). */
+CREATE OR MODIFY MICROFLOW Ordering."Cart_Refresh" ($Session: Ordering."GuestSession") FOLDER 'Cart'
+BEGIN
+  RETRIEVE $Lines FROM Ordering."CartLine" WHERE Ordering.CartLine_GuestSession = $Session SORT BY LineNo ASC;
+  LOOP $Line IN $Lines BEGIN
+    $Build = CALL MICROFLOW Ordering."CartLine_ToBuild" (CartLine = $Line);
+    IF $Build/IsAvailable != $Line/IsAvailable or ($Build/IsAvailable and $Build/UnitPrice != $Line/UnitPrice) THEN
+      CHANGE $Line ("IsAvailable" = $Build/IsAvailable, "UnitPrice" = $Build/UnitPrice, "LineTotal" = $Build/UnitPrice * $Line/Quantity) COMMIT;
+    END IF;
+  END LOOP;
+END;
+
+/** Adds a build to the cart or writes it back to the edited line. Equal configurations share one line, at most 10 per line and 30 per cart. */
+CREATE OR MODIFY MICROFLOW Ordering."Cart_AddBuild" ($Session: Ordering."GuestSession", $Build: Catalog."Build", $EditedLine: Ordering."CartLine") RETURNS Ordering."CartResult" AS $Result FOLDER 'Cart'
+BEGIN
+  $Result = CREATE Ordering."CartResult" ("Outcome" = Ordering.CartOutcome.UNAVAILABLE);
+  CALL MICROFLOW Catalog."Build_Recalculate" (Build = $Build);
+  IF not($Build/IsAvailable) THEN
+    RETURN $Result;
+  END IF;
+  CALL JAVA ACTION Ordering."Object_Lock" (EntityType = Ordering."GuestSession", Target = $Session);
+  RETRIEVE $Lines FROM Ordering."CartLine" WHERE Ordering.CartLine_GuestSession = $Session SORT BY LineNo DESC;
+  $InCart = SUM $Lines OF $currentObject/Quantity;
+  DECLARE $IsEdit Boolean = $EditedLine != empty;
+  DECLARE $Before Integer = if $EditedLine = empty then 0 else $EditedLine/Quantity;
+  @caption 'Cart full?'
+  IF $InCart - $Before + $Build/Quantity > @Ordering.MaxItemsPerOrder THEN
+    CHANGE $Result ("Outcome" = Ordering.CartOutcome.CART_LIMIT);
+    RETURN $Result;
+  END IF;
+  $Same = FIND $Lines WHERE $currentObject/ConfigKey = $Build/ConfigKey;
+  @caption 'Merge with an equal line?'
+  IF $Same != empty and ($EditedLine = empty or $Same != $EditedLine) THEN
+    DECLARE $Wanted Integer = $Same/Quantity + $Build/Quantity;
+    DECLARE $Merged Integer = min($Wanted, @Catalog.MaxQuantityPerLine);
+    CALL MICROFLOW Ordering."CartLine_Fill" (CartLine = $Same, Build = $Build, Quantity = $Merged);
+    IF $EditedLine != empty THEN
+      DELETE $EditedLine;
+    END IF;
+    CHANGE $Result ("Outcome" = if $Wanted > @Catalog.MaxQuantityPerLine then Ordering.CartOutcome.LINE_LIMIT else if not($IsEdit) then Ordering.CartOutcome.ADDED else Ordering.CartOutcome.UPDATED, "Quantity" = $Merged);
+    RETURN $Result;
+  END IF;
+  IF $EditedLine != empty THEN
+    CALL MICROFLOW Ordering."CartLine_Fill" (CartLine = $EditedLine, Build = $Build, Quantity = $Build/Quantity);
+    CHANGE $Result ("Outcome" = Ordering.CartOutcome.UPDATED, "Quantity" = $Build/Quantity);
+    RETURN $Result;
+  END IF;
+  $LastLine = HEAD $Lines;
+  $NewLine = CREATE Ordering."CartLine" ("LineNo" = if $LastLine = empty then 1 else $LastLine/LineNo + 1, Ordering.CartLine_GuestSession = $Session);
+  CALL MICROFLOW Ordering."CartLine_Fill" (CartLine = $NewLine, Build = $Build, Quantity = $Build/Quantity);
+  CHANGE $Result ("Outcome" = Ordering.CartOutcome.ADDED, "Quantity" = $Build/Quantity);
+  RETURN $Result;
+END;
+
+/** Changes the quantity of a line by one step within 1 to 10 and at most 30 items in the cart; false when a limit stops it. */
+CREATE OR MODIFY MICROFLOW Ordering."CartLine_ChangeQuantity" ($Session: Ordering."GuestSession", $LineNo: Integer, $Step: Integer) RETURNS Boolean AS $Changed FOLDER 'Cart'
+BEGIN
+  CALL JAVA ACTION Ordering."Object_Lock" (EntityType = Ordering."GuestSession", Target = $Session);
+  RETRIEVE $Lines FROM Ordering."CartLine" WHERE Ordering.CartLine_GuestSession = $Session SORT BY LineNo ASC;
+  $Line = FIND $Lines WHERE $currentObject/LineNo = $LineNo;
+  $InCart = SUM $Lines OF $currentObject/Quantity;
+  IF $Line = empty THEN
+    RETURN false;
+  END IF;
+  DECLARE $Quantity Integer = $Line/Quantity + $Step;
+  IF $Quantity < 1 or $Quantity > @Catalog.MaxQuantityPerLine or ($Step > 0 and $InCart + $Step > @Ordering.MaxItemsPerOrder) THEN
+    RETURN false;
+  END IF;
+  CHANGE $Line ("Quantity" = $Quantity, "LineTotal" = $Line/UnitPrice * $Quantity) COMMIT;
+  RETURN true;
+END;
+
+/** Removes a line and returns its product name; the coupon goes with the last line. */
+CREATE OR MODIFY MICROFLOW Ordering."CartLine_Remove" ($Session: Ordering."GuestSession", $LineNo: Integer) RETURNS String AS $Name FOLDER 'Cart'
+BEGIN
+  RETRIEVE $Lines FROM Ordering."CartLine" WHERE Ordering.CartLine_GuestSession = $Session SORT BY LineNo ASC;
+  $Line = FIND $Lines WHERE $currentObject/LineNo = $LineNo;
+  IF $Line = empty THEN
+    RETURN empty;
+  END IF;
+  DECLARE $Name String = $Line/ProductName;
+  $LineCount = COUNT $Lines;
+  DELETE $Line;
+  IF $LineCount = 1 THEN
+    CHANGE $Session ("CouponCode" = empty) COMMIT;
+  END IF;
+  RETURN $Name;
+END;
+
+/** Removes all lines and the coupon. */
+CREATE OR MODIFY MICROFLOW Ordering."Cart_Clear" ($Session: Ordering."GuestSession") FOLDER 'Cart'
+BEGIN
+  RETRIEVE $Lines FROM Ordering."CartLine" WHERE Ordering.CartLine_GuestSession = $Session;
+  DELETE $Lines;
+  CHANGE $Session ("CouponCode" = empty) COMMIT;
+END;
+
+/** Checks a coupon in the order of BR-PRICE-06 (exists, expired, minimum, delivery only) and writes state and message to the totals. */
+CREATE OR MODIFY MICROFLOW Ordering."Coupon_Check" ($Code: String, $OrderType: Enumeration(Ordering."OrderType"), $Totals: Ordering."Totals") RETURNS Catalog."Coupon" AS $Coupon FOLDER 'Pricing'
+BEGIN
+  DECLARE $Wanted String = toUpperCase(trim($Code));
+  RETRIEVE $Coupon FROM Catalog."Coupon" WHERE Code = $Wanted FIRST;
+  IF $Coupon = empty THEN
+    CHANGE $Totals ("CouponState" = Ordering.CouponState.INVALID, "CouponMessage" = 'Coupon not found: ' + $Wanted);
+  ELSIF $Coupon/ValidUntil != empty and $Coupon/ValidUntil < [%CurrentDateTime%] THEN
+    CHANGE $Totals ("CouponState" = Ordering.CouponState.INVALID, "CouponMessage" = 'Coupon ' + $Wanted + ' has expired');
+  ELSIF $Totals/Subtotal < $Coupon/MinSubtotal THEN
+    $Missing = CALL MICROFLOW Catalog."Money_Format" (Amount = $Coupon/MinSubtotal - $Totals/Subtotal);
+    CHANGE $Totals ("CouponCode" = $Wanted, "CouponState" = Ordering.CouponState.NOT_APPLIED, "CouponMessage" = 'Add ' + $Missing + ' more to use ' + $Wanted);
+  ELSIF $Coupon/IsDeliveryOnly and $OrderType = Ordering.OrderType.PICKUP THEN
+    CHANGE $Totals ("CouponCode" = $Wanted, "CouponState" = Ordering.CouponState.NOT_APPLIED, "CouponMessage" = $Wanted + ' is valid for delivery orders only');
+  ELSE
+    CHANGE $Totals ("CouponCode" = $Wanted, "CouponState" = Ordering.CouponState.APPLIED, "CouponMessage" = $Coupon/Description);
+  END IF;
+  RETURN $Coupon;
+END;
+
+/** Discount, fee, tax, tip and total from the subtotal (BR-PRICE-04 to 10). The free-delivery threshold and the minimum look at the amount before discount. */
+CREATE OR MODIFY MICROFLOW Ordering."Totals_Calculate" ($Totals: Ordering."Totals", $CouponCode: String, $OrderType: Enumeration(Ordering."OrderType"), $TipPercent: Integer) FOLDER 'Pricing'
+BEGIN
+  DECLARE $IsDelivery Boolean = $OrderType = Ordering.OrderType.DELIVERY;
+  IF trim($CouponCode) != '' THEN
+    $Coupon = CALL MICROFLOW Ordering."Coupon_Check" (Code = $CouponCode, OrderType = $OrderType, Totals = $Totals);
+    IF $Totals/CouponState = Ordering.CouponState.APPLIED and $Coupon/CouponType = Catalog.CouponType.PERCENT THEN
+      DECLARE $Raw Decimal = round($Totals/Subtotal * $Coupon/PercentOff div 100, 2);
+      CHANGE $Totals ("Discount" = if $Coupon/MaxDiscount != empty and $Raw > $Coupon/MaxDiscount then $Coupon/MaxDiscount else $Raw);
+    ELSIF $Totals/CouponState = Ordering.CouponState.APPLIED THEN
+      CHANGE $Totals ("FeeWaiver" = Ordering.FeeWaiver.COUPON);
+    END IF;
+  END IF;
+  DECLARE $Base Decimal = $Totals/Subtotal - $Totals/Discount;
+  DECLARE $Tip Integer = if $IsDelivery then $TipPercent else 0;
+  CHANGE $Totals (
+    "FeeWaiver" = if not($IsDelivery) then Ordering.FeeWaiver.NONE else if $Totals/Subtotal >= @Ordering.FreeDeliveryFrom then Ordering.FeeWaiver.THRESHOLD else $Totals/FeeWaiver,
+    "Tax" = round($Base * @Ordering.TaxRatePercent div 100, 2), "TipPercent" = $Tip, "Tip" = round($Base * $Tip div 100, 2),
+    "MissingForMinimum" = if $IsDelivery and $Totals/Subtotal < @Ordering.DeliveryMinimum then @Ordering.DeliveryMinimum - $Totals/Subtotal else 0,
+    "MissingForFree" = if $Totals/Subtotal < @Ordering.FreeDeliveryFrom then @Ordering.FreeDeliveryFrom - $Totals/Subtotal else 0);
+  CHANGE $Totals ("DeliveryFee" = if $IsDelivery and $Totals/FeeWaiver = Ordering.FeeWaiver.NONE then @Ordering.DeliveryFee else 0);
+  CHANGE $Totals ("Total" = $Base + $Totals/DeliveryFee + $Totals/Tax + $Totals/Tip);
+END;
+
+/** Totals of the cart of a session for an order type and tip, with everything that blocks the checkout. */
+CREATE OR MODIFY MICROFLOW Ordering."Cart_CalculateTotals" ($Session: Ordering."GuestSession", $TipPercent: Integer) RETURNS Ordering."Totals" AS $Totals FOLDER 'Pricing'
+BEGIN
+  RETRIEVE $Lines FROM Ordering."CartLine" WHERE Ordering.CartLine_GuestSession = $Session;
+  $ItemCount = SUM $Lines OF $currentObject/Quantity;
+  $Subtotal = SUM $Lines OF $currentObject/LineTotal;
+  $HasUnavailable = ANY $Lines WHERE not($currentObject/IsAvailable);
+  $HasFood = ANY $Lines WHERE $currentObject/Category != Catalog.MenuCategory.DRINKS;
+  $Totals = CREATE Ordering."Totals" ("ItemCount" = round($ItemCount), "Subtotal" = $Subtotal, "HasUnavailable" = $HasUnavailable,
+    "IsDrinksOnly" = $ItemCount > 0 and not($HasFood), "ExcessItems" = max(0, round($ItemCount) - @Ordering.MaxItemsPerOrder));
+  CALL MICROFLOW Ordering."Totals_Calculate" (Totals = $Totals, CouponCode = $Session/CouponCode, OrderType = $Session/OrderType, TipPercent = $TipPercent);
+  RETURN $Totals;
+END;
+
+/** Attaches a coupon to the cart; an unknown or expired code leaves the current coupon alone and returns the message to show. */
+CREATE OR MODIFY MICROFLOW Ordering."Cart_ApplyCoupon" ($Session: Ordering."GuestSession", $Code: String) RETURNS String AS $ErrorMessage FOLDER 'Pricing'
+BEGIN
+  IF trim($Code) = '' THEN
+    RETURN 'Enter a coupon code.';
+  END IF;
+  $Totals = CALL MICROFLOW Ordering."Cart_CalculateTotals" (Session = $Session, TipPercent = 0);
+  $Coupon = CALL MICROFLOW Ordering."Coupon_Check" (Code = $Code, OrderType = $Session/OrderType, Totals = $Totals);
+  IF $Totals/CouponState = Ordering.CouponState.INVALID THEN
+    RETURN $Totals/CouponMessage;
+  END IF;
+  CHANGE $Session ("CouponCode" = $Coupon/Code) COMMIT;
+  RETURN '';
+END;
+
+CREATE OR MODIFY MICROFLOW Ordering."Cart_RemoveCoupon" ($Session: Ordering."GuestSession") FOLDER 'Pricing'
+BEGIN
+  CHANGE $Session ("CouponCode" = empty) COMMIT;
+END;

@@ -1,0 +1,243 @@
+mdl 1;
+-- Ordering: guest session, cart, checkout, orders with their snapshots, payment attempts and audit trail.
+CREATE MODULE IF NOT EXISTS Ordering;
+CREATE OR MODIFY MODULE ROLE Ordering."Guest" DESCRIPTION 'Anonymous visitor: works with the own cart and orders through microflows only';
+
+CREATE OR MODIFY ENUMERATION Ordering."OrderType" ( "DELIVERY" 'Delivery', "PICKUP" 'Pickup' );
+CREATE OR MODIFY ENUMERATION Ordering."OrderSource" ( "GUEST" 'Guest', "SIMULATOR" 'Simulator' );
+CREATE OR MODIFY ENUMERATION Ordering."OrderStatus" (
+  "PAYMENT_PENDING" 'Awaiting payment', "PAYMENT_FAILED" 'Payment failed', "QUEUED" 'Order received', "BAKING" 'In the oven',
+  "QA_CHECK" 'Quality check & packing', "READY_FOR_DISPATCH" 'Waiting for courier', "READY_FOR_PICKUP" 'Ready for pickup',
+  "OUT_FOR_DELIVERY" 'On the way', "DELIVERED" 'Delivered', "PICKED_UP" 'Picked up', "CANCELLED" 'Cancelled' );
+CREATE OR MODIFY ENUMERATION Ordering."PaymentStatus" ( "UNPAID" 'Unpaid', "PAID" 'Paid', "REFUNDED" 'Refunded' );
+CREATE OR MODIFY ENUMERATION Ordering."PaymentMethod" ( "CARD" 'Card', "APPLE_PAY" 'Apple Pay', "GOOGLE_PAY" 'Google Pay' );
+CREATE OR MODIFY ENUMERATION Ordering."TestCard" (
+  "VISA_4242" 'Visa •••• 4242', "MASTERCARD_4444" 'Mastercard •••• 4444', "VISA_0002" 'Visa •••• 0002', "VISA_9995" 'Visa •••• 9995', "AMEX_0005" 'Amex •••• 0005' );
+CREATE OR MODIFY ENUMERATION Ordering."AttemptStatus" ( "PROCESSING" 'Processing', "SUCCEEDED" 'Succeeded', "FAILED" 'Failed', "REFUNDED" 'Refunded' );
+CREATE OR MODIFY ENUMERATION Ordering."FailureCode" ( "DECLINED" 'Card declined by issuer', "INSUFFICIENT_FUNDS" 'Insufficient funds', "GATEWAY_TIMEOUT" 'Payment gateway timed out' );
+CREATE OR MODIFY ENUMERATION Ordering."ActorType" ( "GUEST" 'Guest', "SIMULATOR" 'Simulator', "SYSTEM" 'System', "STORE" 'Store' );
+CREATE OR MODIFY ENUMERATION Ordering."FeeWaiver" ( "NONE" 'None', "THRESHOLD" 'Free from the threshold', "COUPON" 'Coupon' );
+CREATE OR MODIFY ENUMERATION Ordering."CouponState" ( "NONE" 'None', "INVALID" 'Invalid', "NOT_APPLIED" 'Not applied', "APPLIED" 'Applied' );
+CREATE OR MODIFY ENUMERATION Ordering."LogTone" ( "INFO" 'Info', "SUCCESS" 'Success', "WARNING" 'Warning', "ERROR" 'Error', "KITCHEN" 'Kitchen', "QUALITY" 'Quality' );
+CREATE OR MODIFY ENUMERATION Ordering."CartOutcome" ( "ADDED" 'Added', "UPDATED" 'Updated', "LINE_LIMIT" 'Line limit', "CART_LIMIT" 'Cart limit', "UNAVAILABLE" 'Unavailable' );
+
+/** One browser session of an anonymous visitor. UserName is the name of the anonymous user Mendix created for it. */
+CREATE OR MODIFY PERSISTENT ENTITY Ordering."GuestSession" (
+  "UserName": String(100) NOT NULL UNIQUE,
+  "SessionKey": String(16),
+  "StartedAt": DateTime,
+  "OrderType": Enumeration(Ordering."OrderType") DEFAULT 'DELIVERY',
+  "CouponCode": String(30),
+  "LookupFailures": Integer DEFAULT 0,
+  "FirstFailureAt": DateTime,
+  "LookupBlockedUntil": DateTime
+);
+/** One configuration in the cart. The attributes from ProductName on are derived from the catalog by CartLine_Refresh. */
+CREATE OR MODIFY PERSISTENT ENTITY Ordering."CartLine" (
+  "LineNo": Integer DEFAULT 0,
+  "Quantity": Integer DEFAULT 1,
+  "ProductCode": String(10) NOT NULL,
+  "Size": Enumeration(Catalog."ItemSize"),
+  "CrustCode": String(10),
+  "SauceCode": String(10),
+  "CheeseCode": String(10),
+  "ExtraCodes": String(200) DEFAULT ',',
+  "RemovedCodes": String(200) DEFAULT ',',
+  "ConfigKey": String(500),
+  "ProductName": String(80),
+  "RealName": String(80),
+  "ModuleKey": String(60),
+  "ImageFile": String(80),
+  "AltText": String(200),
+  "Category": Enumeration(Catalog."MenuCategory"),
+  "Modifiers": String(1000),
+  "AllergenText": String(400),
+  "UnitPrice": Decimal DEFAULT 0,
+  "LineTotal": Decimal DEFAULT 0,
+  "IsAvailable": Boolean DEFAULT true
+);
+/** Hands out order numbers; the single row is locked while a number is taken. */
+CREATE OR MODIFY PERSISTENT ENTITY Ordering."OrderCounter" ( "LastNumber": Integer DEFAULT 1046 );
+
+/** An order with everything it needs to be shown later: amounts, contact, oven and courier are snapshots. */
+CREATE OR MODIFY PERSISTENT ENTITY Ordering."CustomerOrder" (
+  "OrderNumber": Integer NOT NULL UNIQUE,
+  "OrderLabel": String(12),
+  "CommitHash": String(7),
+  "TrackingToken": String(32) NOT NULL UNIQUE,
+  "SubmitToken": String(32),
+  "OrderSource": Enumeration(Ordering."OrderSource") DEFAULT 'GUEST',
+  "OrderType": Enumeration(Ordering."OrderType") DEFAULT 'DELIVERY',
+  "OrderStatus": Enumeration(Ordering."OrderStatus") DEFAULT 'PAYMENT_PENDING',
+  "PaymentStatus": Enumeration(Ordering."PaymentStatus") DEFAULT 'UNPAID',
+  "IsOpen": Boolean DEFAULT true,
+  "StatusSince": DateTime,
+  "PlacedAt": DateTime,
+  "PaidAt": DateTime,
+  "QueuedAt": DateTime,
+  "BakingAt": DateTime,
+  "PulledAt": DateTime,
+  "ReadyAt": DateTime,
+  "CourierAssignedAt": DateTime,
+  "HandedOverAt": DateTime,
+  "CompletedAt": DateTime,
+  "CancelledAt": DateTime,
+  "CancelledBy": Enumeration(Ordering."ActorType"),
+  "CancelReason": String(200),
+  "LastStage": Enumeration(Ordering."OrderStatus"),
+  "ContactName": String(80),
+  "ContactEmail": String(120),
+  "ContactPhone": String(20),
+  "AddressLine1": String(80),
+  "AddressLine2": String(80),
+  "City": String(60),
+  "StateCode": String(2),
+  "ZipCode": String(5),
+  "DeliveryNotes": String(140),
+  "ZoneName": String(80),
+  "DistanceMiles": Decimal DEFAULT 0,
+  "Subtotal": Decimal DEFAULT 0,
+  "Discount": Decimal DEFAULT 0,
+  "CouponCode": String(30),
+  "DeliveryFee": Decimal DEFAULT 0,
+  "FeeWaiver": Enumeration(Ordering."FeeWaiver") DEFAULT 'NONE',
+  "Tax": Decimal DEFAULT 0,
+  "TipPercent": Integer DEFAULT 0,
+  "Tip": Decimal DEFAULT 0,
+  "Total": Decimal DEFAULT 0,
+  "ItemCount": Integer DEFAULT 0,
+  "SliceCount": Integer DEFAULT 0,
+  "AttemptCount": Integer DEFAULT 0,
+  "PaymentLabel": String(40),
+  "TransactionId": String(30),
+  "RefundId": String(30),
+  "RefundedAt": DateTime,
+  "OvenCode": String(20),
+  "OvenName": String(40),
+  "CourierCode": String(10),
+  "CourierHandle": String(40),
+  "CourierName": String(60),
+  "CourierVehicle": String(20),
+  "CourierPlate": String(20)
+) INDEX ("IsOpen", "OrderStatus", "QueuedAt") INDEX ("OrderStatus", "CompletedAt") INDEX ("OrderSource", "IsOpen");
+CREATE OR MODIFY PERSISTENT ENTITY Ordering."OrderLine" (
+  "LineNo": Integer DEFAULT 0,
+  "ProductCode": String(10),
+  "ProductName": String(80),
+  "RealName": String(80),
+  "SizeLabel": String(40),
+  "Quantity": Integer DEFAULT 1,
+  "UnitPrice": Decimal DEFAULT 0,
+  "LineTotal": Decimal DEFAULT 0,
+  "Modifiers": String(1000),
+  "AllergenText": String(400)
+);
+/** Snapshot of one choice on an order line: base option, extra, removed ingredient or serving. */
+CREATE OR MODIFY PERSISTENT ENTITY Ordering."OrderLineModifier" (
+  "Position": Integer DEFAULT 0, "Kind": String(20), "Label": String(120), "Amount": Decimal DEFAULT 0, "IsDefault": Boolean DEFAULT false
+);
+CREATE OR MODIFY PERSISTENT ENTITY Ordering."PaymentAttempt" (
+  "AttemptNo": Integer DEFAULT 1,
+  "PaymentMethod": Enumeration(Ordering."PaymentMethod"),
+  "TestCard": Enumeration(Ordering."TestCard"),
+  "AttemptStatus": Enumeration(Ordering."AttemptStatus") DEFAULT 'PROCESSING',
+  "FailureCode": Enumeration(Ordering."FailureCode"),
+  "Amount": Decimal DEFAULT 0,
+  "StartedAt": DateTime,
+  "DecidedAt": DateTime,
+  "TransactionId": String(30),
+  "RefundId": String(30),
+  "RefundedAt": DateTime
+);
+/** Audit trail: one row per status change. */
+CREATE OR MODIFY PERSISTENT ENTITY Ordering."StatusChange" (
+  "FromStatus": Enumeration(Ordering."OrderStatus"),
+  "ToStatus": Enumeration(Ordering."OrderStatus"),
+  "ChangedAt": DateTime,
+  "ActorType": Enumeration(Ordering."ActorType"),
+  "ActorName": String(60)
+);
+/** One line of the order log; only customer-visible lines leave the server. */
+CREATE OR MODIFY PERSISTENT ENTITY Ordering."LogLine" (
+  "Sequence": AutoNumber DEFAULT 1,
+  "LoggedAt": DateTime,
+  "Tag": String(20),
+  "Tone": Enumeration(Ordering."LogTone") DEFAULT 'INFO',
+  "Message": String(400),
+  "IsCustomerVisible": Boolean DEFAULT true
+);
+/** Which session may see which order: placed, looked up or opened with the tracking link. */
+CREATE OR MODIFY PERSISTENT ENTITY Ordering."OrderAccess" ( "GrantedAt": DateTime, "WasPlaced": Boolean DEFAULT false );
+
+CREATE OR MODIFY ASSOCIATION Ordering."CartLine_GuestSession" FROM Ordering."CartLine" TO Ordering."GuestSession" ON DELETE CASCADE;
+CREATE OR MODIFY ASSOCIATION Ordering."OrderAccess_GuestSession" FROM Ordering."OrderAccess" TO Ordering."GuestSession" ON DELETE CASCADE;
+CREATE OR MODIFY ASSOCIATION Ordering."OrderAccess_CustomerOrder" FROM Ordering."OrderAccess" TO Ordering."CustomerOrder" ON DELETE CASCADE;
+CREATE OR MODIFY ASSOCIATION Ordering."OrderLine_CustomerOrder" FROM Ordering."OrderLine" TO Ordering."CustomerOrder" ON DELETE CASCADE;
+CREATE OR MODIFY ASSOCIATION Ordering."OrderLineModifier_OrderLine" FROM Ordering."OrderLineModifier" TO Ordering."OrderLine" ON DELETE CASCADE;
+CREATE OR MODIFY ASSOCIATION Ordering."PaymentAttempt_CustomerOrder" FROM Ordering."PaymentAttempt" TO Ordering."CustomerOrder" ON DELETE CASCADE;
+CREATE OR MODIFY ASSOCIATION Ordering."StatusChange_CustomerOrder" FROM Ordering."StatusChange" TO Ordering."CustomerOrder" ON DELETE CASCADE;
+CREATE OR MODIFY ASSOCIATION Ordering."LogLine_CustomerOrder" FROM Ordering."LogLine" TO Ordering."CustomerOrder" ON DELETE CASCADE;
+
+/** What a guest (or the traffic generator) hands in to place an order, with one message per invalid field. */
+CREATE OR MODIFY NON-PERSISTENT ENTITY Ordering."Checkout" (
+  "SubmitToken": String(32),
+  "OrderType": Enumeration(Ordering."OrderType") DEFAULT 'DELIVERY',
+  "ContactName": String(80),
+  "ContactEmail": String(120),
+  "ContactPhone": String(30),
+  "AddressLine1": String(80),
+  "AddressLine2": String(80),
+  "City": String(60) DEFAULT 'San Francisco',
+  "StateCode": String(2) DEFAULT 'CA',
+  "ZipCode": String(5),
+  "DeliveryNotes": String(140),
+  "TipPercent": Integer DEFAULT 15,
+  "PaymentMethod": Enumeration(Ordering."PaymentMethod") DEFAULT 'CARD',
+  "TestCard": Enumeration(Ordering."TestCard") DEFAULT 'VISA_4242',
+  "ZoneName": String(80),
+  "DistanceMiles": Decimal DEFAULT 0,
+  "NameError": String(200),
+  "EmailError": String(200),
+  "PhoneError": String(200),
+  "Line1Error": String(200),
+  "CityError": String(200),
+  "StateError": String(200),
+  "ZipError": String(400),
+  "PaymentError": String(200),
+  "CartError": String(400),
+  "ErrorCount": Integer DEFAULT 0
+);
+/** Amounts of a cart or order (BR-PRICE-04 to 10) and what stands in the way of ordering it. */
+CREATE OR MODIFY NON-PERSISTENT ENTITY Ordering."Totals" (
+  "ItemCount": Integer DEFAULT 0,
+  "Subtotal": Decimal DEFAULT 0,
+  "CouponCode": String(30),
+  "CouponState": Enumeration(Ordering."CouponState") DEFAULT 'NONE',
+  "CouponMessage": String(200),
+  "Discount": Decimal DEFAULT 0,
+  "DeliveryFee": Decimal DEFAULT 0,
+  "FeeWaiver": Enumeration(Ordering."FeeWaiver") DEFAULT 'NONE',
+  "Tax": Decimal DEFAULT 0,
+  "TipPercent": Integer DEFAULT 0,
+  "Tip": Decimal DEFAULT 0,
+  "Total": Decimal DEFAULT 0,
+  "MissingForMinimum": Decimal DEFAULT 0,
+  "MissingForFree": Decimal DEFAULT 0,
+  "HasUnavailable": Boolean DEFAULT false,
+  "IsDrinksOnly": Boolean DEFAULT false,
+  "ExcessItems": Integer DEFAULT 0
+);
+/** Result of adding a build to the cart. */
+CREATE OR MODIFY NON-PERSISTENT ENTITY Ordering."CartResult" ( "Outcome": Enumeration(Ordering."CartOutcome"), "Quantity": Integer DEFAULT 0 );
+
+CREATE OR MODIFY CONSTANT Ordering."TaxRatePercent" ( Type: Decimal, DefaultValue: 8.625 );
+CREATE OR MODIFY CONSTANT Ordering."DeliveryFee" ( Type: Decimal, DefaultValue: 3.99 );
+CREATE OR MODIFY CONSTANT Ordering."FreeDeliveryFrom" ( Type: Decimal, DefaultValue: 40 );
+CREATE OR MODIFY CONSTANT Ordering."DeliveryMinimum" ( Type: Decimal, DefaultValue: 15 );
+CREATE OR MODIFY CONSTANT Ordering."MaxItemsPerOrder" ( Type: Integer, DefaultValue: 30 );
+CREATE OR MODIFY CONSTANT Ordering."MaxPaymentAttempts" ( Type: Integer, DefaultValue: 3 );
+CREATE OR MODIFY CONSTANT Ordering."MaxLookupFailures" ( Type: Integer, DefaultValue: 5 );
+CREATE OR MODIFY CONSTANT Ordering."LookupWindowMinutes" ( Type: Integer, DefaultValue: 10 );
+
+GRANT READ *,
+  WRITE ("ContactName", "ContactEmail", "ContactPhone", "AddressLine1", "AddressLine2", "City", "StateCode", "ZipCode", "DeliveryNotes") ON ENTITY Ordering."Checkout" TO Ordering."Guest";

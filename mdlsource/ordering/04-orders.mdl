@@ -1,0 +1,393 @@
+mdl 1;
+-- Orders: validation, placing, status transitions, payment attempts, cancellation and access (EP-05, EP-06, EP-07).
+
+/** Adds a line to the log of an order. */
+CREATE OR MODIFY MICROFLOW Ordering."Order_Log" ($Order: Ordering."CustomerOrder", $Tag: String, $Tone: Enumeration(Ordering."LogTone"), $Message: String, $IsCustomerVisible: Boolean) FOLDER 'Orders'
+BEGIN
+  $Line = CREATE Ordering."LogLine" ("LoggedAt" = [%CurrentDateTime%], "Tag" = $Tag, "Tone" = $Tone, "Message" = $Message, "IsCustomerVisible" = $IsCustomerVisible,
+    Ordering.LogLine_CustomerOrder = $Order) COMMIT;
+END;
+
+/** Locks an order for the rest of the transaction and returns its current state, so that a decision never rests on old data (BR-SIM-12). */
+CREATE OR MODIFY MICROFLOW Ordering."Order_Lock" ($OrderNumber: Integer) RETURNS Ordering."CustomerOrder" AS $Order FOLDER 'Orders'
+BEGIN
+  RETRIEVE $Found FROM Ordering."CustomerOrder" WHERE OrderNumber = $OrderNumber FIRST;
+  IF $Found = empty THEN
+    RETURN empty;
+  END IF;
+  CALL JAVA ACTION Ordering."Object_Lock" (EntityType = Ordering."CustomerOrder", Target = $Found);
+  RETRIEVE $Order FROM Ordering."CustomerOrder" WHERE OrderNumber = $OrderNumber FIRST;
+  RETURN $Order;
+END;
+
+/** Moves a locked order to its next status: timestamps, audit trail and one server log line (LITE-CFG-04). The caller has checked that the step is allowed. */
+CREATE OR MODIFY MICROFLOW Ordering."Order_ChangeStatus" ($Order: Ordering."CustomerOrder", $NewStatus: Enumeration(Ordering."OrderStatus"), $ActorType: Enumeration(Ordering."ActorType"), $ActorName: String) FOLDER 'Orders'
+BEGIN
+  DECLARE $Now DateTime = [%CurrentDateTime%];
+  DECLARE $OldStatus Enumeration(Ordering."OrderStatus") = $Order/OrderStatus;
+  DECLARE $IsCompleted Boolean = $NewStatus = Ordering.OrderStatus.DELIVERED or $NewStatus = Ordering.OrderStatus.PICKED_UP;
+  CHANGE $Order ("OrderStatus" = $NewStatus, "StatusSince" = $Now,
+    "LastStage" = $OldStatus,
+    "IsOpen" = not($IsCompleted) and $NewStatus != Ordering.OrderStatus.CANCELLED,
+    "QueuedAt" = if $NewStatus = Ordering.OrderStatus.QUEUED then $Now else $Order/QueuedAt,
+    "BakingAt" = if $NewStatus = Ordering.OrderStatus.BAKING then $Now else $Order/BakingAt,
+    "PulledAt" = if $NewStatus = Ordering.OrderStatus.QA_CHECK then $Now else $Order/PulledAt,
+    "ReadyAt" = if $NewStatus = Ordering.OrderStatus.READY_FOR_DISPATCH or $NewStatus = Ordering.OrderStatus.READY_FOR_PICKUP then $Now else $Order/ReadyAt,
+    "HandedOverAt" = if $NewStatus = Ordering.OrderStatus.OUT_FOR_DELIVERY then $Now else $Order/HandedOverAt,
+    "CompletedAt" = if $IsCompleted then $Now else $Order/CompletedAt,
+    "CancelledAt" = if $NewStatus = Ordering.OrderStatus.CANCELLED then $Now else $Order/CancelledAt) COMMIT;
+  $Change = CREATE Ordering."StatusChange" ("FromStatus" = $OldStatus, "ToStatus" = $NewStatus, "ChangedAt" = $Now, "ActorType" = $ActorType, "ActorName" = $ActorName,
+    Ordering.StatusChange_CustomerOrder = $Order) COMMIT;
+  LOG INFO NODE 'Simulation' 'ORDER {1} {2} -> {3} by {4}' WITH ({1} = $Order/OrderLabel, {2} = getKey($OldStatus), {3} = getKey($NewStatus), {4} = $ActorName);
+END;
+
+/** Checks every field of the checkout (US-082 to 085, US-101) and writes one message per invalid field; also normalises phone and state. */
+CREATE OR MODIFY MICROFLOW Ordering."Checkout_Validate" ($Checkout: Ordering."Checkout") RETURNS Boolean AS $IsValid FOLDER 'Checkout'
+BEGIN
+  DECLARE $IsDelivery Boolean = $Checkout/OrderType = Ordering.OrderType.DELIVERY;
+  $Phone = CALL MICROFLOW Ordering."Phone_Normalize" (Input = $Checkout/ContactPhone);
+  CALL MICROFLOW Ordering."Checkout_CheckZone" (Checkout = $Checkout);
+  CHANGE $Checkout (
+    "NameError" = if trim($Checkout/ContactName) = '' then 'CONTACT_NAME is required' else '',
+    "EmailError" = if trim($Checkout/ContactEmail) = '' then 'CONTACT_EMAIL is required'
+      else if not(isMatch(trim($Checkout/ContactEmail), '[^@\s]+@[^@\s]+\.[^@\s.]{2,}')) then 'Enter a valid email address, e.g. name@example.com' else '',
+    "PhoneError" = if trim($Checkout/ContactPhone) = '' then 'CONTACT_PHONE is required' else if $Phone = '' then 'Enter a valid US phone number, e.g. (415) 555-0199' else '',
+    "ContactPhone" = if $Phone = '' then $Checkout/ContactPhone else $Phone,
+    "StateCode" = toUpperCase(trim($Checkout/StateCode)),
+    "Line1Error" = if $IsDelivery and trim($Checkout/AddressLine1) = '' then 'ADDRESS_LINE_1 is required' else '',
+    "CityError" = if $IsDelivery and trim($Checkout/City) = '' then 'CITY is required' else '',
+    "ZipError" = if not($IsDelivery) then '' else if trim($Checkout/ZipCode) = '' then 'ZIP_CODE is required' else $Checkout/ZipError,
+    "PaymentError" = if $Checkout/PaymentMethod = empty or ($Checkout/PaymentMethod = Ordering.PaymentMethod.CARD and $Checkout/TestCard = empty) then 'Choose a payment method and, for Card, a demo test card.' else '');
+  CHANGE $Checkout ("StateError" = if not($IsDelivery) then '' else if $Checkout/StateCode = '' then 'STATE is required' else if not(isMatch($Checkout/StateCode, '[A-Z]{2}')) then 'STATE must be a 2-letter code, e.g. CA' else '');
+  CHANGE $Checkout ("ErrorCount" = (if $Checkout/NameError = '' then 0 else 1) + (if $Checkout/EmailError = '' then 0 else 1) + (if $Checkout/PhoneError = '' then 0 else 1)
+    + (if $Checkout/Line1Error = '' then 0 else 1) + (if $Checkout/CityError = '' then 0 else 1) + (if $Checkout/StateError = '' then 0 else 1)
+    + (if trim($Checkout/ZipError) = '' then 0 else 1) + (if $Checkout/PaymentError = '' then 0 else 1));
+  RETURN $Checkout/ErrorCount = 0;
+END;
+
+/** "(415) 555-0199" for any usual way to write a US number, or an empty text when it is not one. */
+CREATE OR MODIFY MICROFLOW Ordering."Phone_Normalize" ($Input: String) RETURNS String AS $Phone FOLDER 'Checkout'
+BEGIN
+  DECLARE $Digits String = replaceAll(if $Input = empty then '' else $Input, '[\s().+-]', '');
+  DECLARE $Local String = if length($Digits) = 11 and startsWith($Digits, '1') then substring($Digits, 1) else $Digits;
+  RETURN if isMatch($Local, '[2-9][0-9]{9}') then '(' + substring($Local, 0, 3) + ') ' + substring($Local, 3, 3) + '-' + substring($Local, 6) else '';
+END;
+
+/** Looks up the delivery zone of the ZIP code (US-083) and writes zone, distance or the reason why it is not served. */
+CREATE OR MODIFY MICROFLOW Ordering."Checkout_CheckZone" ($Checkout: Ordering."Checkout") FOLDER 'Checkout'
+BEGIN
+  DECLARE $Zip String = trim($Checkout/ZipCode);
+  RETRIEVE $Zones FROM Catalog."DeliveryZone" WHERE IsActive = true SORT BY Code ASC;
+  $Zone = FIND $Zones WHERE $currentObject/Code = $Zip;
+  IF $Zone != empty THEN
+    CHANGE $Checkout ("ZoneName" = $Zone/Name, "DistanceMiles" = $Zone/DistanceMiles, "ZipError" = '');
+    RETURN;
+  END IF;
+  $Served = REDUCE $Zones FROM '' AS String USING $currentResult + (if $currentResult = '' then '' else ', ') + $currentObject/Code;
+  CHANGE $Checkout ("ZoneName" = empty, "DistanceMiles" = 0,
+    "ZipError" = if $Zip = empty or $Zip = '' then '' else if not(isMatch($Zip, '[0-9]{5}')) then 'ZIP_CODE must be 5 digits'
+      else $Zip + ' is outside our delivery zone. We deliver to ' + $Served + '.');
+END;
+
+/** Next order number; the counter row stays locked until the order is saved. */
+CREATE OR MODIFY MICROFLOW Ordering."OrderNumber_Next" () RETURNS Integer AS $Number FOLDER 'Orders'
+BEGIN
+  RETRIEVE $Existing FROM Ordering."OrderCounter" FIRST;
+  IF $Existing = empty THEN
+    $Created = CREATE Ordering."OrderCounter" ("LastNumber" = 1047) COMMIT;
+    RETURN 1047;
+  END IF;
+  CALL JAVA ACTION Ordering."Object_Lock" (EntityType = Ordering."OrderCounter", Target = $Existing);
+  RETRIEVE $Counter FROM Ordering."OrderCounter" FIRST;
+  CHANGE $Counter ("LastNumber" = $Counter/LastNumber + 1) COMMIT;
+  RETURN $Counter/LastNumber;
+END;
+
+/** Creates an order in PAYMENT_PENDING from checkout details, builds and totals. Used for guests, simulated customers and seed orders. */
+CREATE OR MODIFY MICROFLOW Ordering."Order_Create" ($Number: Integer, $Checkout: Ordering."Checkout", $Builds: LIST OF Catalog."Build", $Totals: Ordering."Totals", $OrderSource: Enumeration(Ordering."OrderSource")) RETURNS Ordering."CustomerOrder" AS $Order FOLDER 'Orders'
+BEGIN
+  $Token = CALL JAVA ACTION Ordering."Hex_Random" (Length = 32);
+  $Hash = CALL JAVA ACTION Ordering."Hex_Random" (Length = 7);
+  DECLARE $Now DateTime = [%CurrentDateTime%];
+  DECLARE $IsDelivery Boolean = $Checkout/OrderType = Ordering.OrderType.DELIVERY;
+  DECLARE $HasCoupon Boolean = $Totals/CouponState = Ordering.CouponState.APPLIED;
+  $Slices = SUM $Builds OF if $currentObject/Category != Catalog.MenuCategory.PIZZAS then 0 else $currentObject/Quantity * (if $currentObject/Size = Catalog.ItemSize.SMALL then 6 else 8);
+  $Order = CREATE Ordering."CustomerOrder" ("OrderNumber" = $Number, "OrderLabel" = 'MX-' + toString($Number), "CommitHash" = $Hash, "TrackingToken" = $Token, "SubmitToken" = $Checkout/SubmitToken,
+    "OrderSource" = $OrderSource, "OrderType" = $Checkout/OrderType, "PlacedAt" = $Now, "StatusSince" = $Now,
+    "ContactName" = trim($Checkout/ContactName), "ContactEmail" = trim($Checkout/ContactEmail), "ContactPhone" = $Checkout/ContactPhone,
+    "AddressLine1" = if $IsDelivery then trim($Checkout/AddressLine1) else empty, "AddressLine2" = if $IsDelivery then trim($Checkout/AddressLine2) else empty,
+    "City" = if $IsDelivery then trim($Checkout/City) else empty, "StateCode" = if $IsDelivery then $Checkout/StateCode else empty,
+    "ZipCode" = if $IsDelivery then trim($Checkout/ZipCode) else empty, "DeliveryNotes" = if $IsDelivery then trim($Checkout/DeliveryNotes) else empty,
+    "ZoneName" = if $IsDelivery then $Checkout/ZoneName else empty, "DistanceMiles" = if $IsDelivery then $Checkout/DistanceMiles else 0,
+    "Subtotal" = $Totals/Subtotal, "Discount" = $Totals/Discount, "CouponCode" = if $HasCoupon then $Totals/CouponCode else empty, "DeliveryFee" = $Totals/DeliveryFee,
+    "FeeWaiver" = $Totals/FeeWaiver, "Tax" = $Totals/Tax, "TipPercent" = $Totals/TipPercent, "Tip" = $Totals/Tip, "Total" = $Totals/Total,
+    "ItemCount" = $Totals/ItemCount, "SliceCount" = round($Slices)) COMMIT;
+  DECLARE $LineNo Integer = 0;
+  LOOP $Build IN $Builds BEGIN
+    SET $LineNo = $LineNo + 1;
+    CALL MICROFLOW Ordering."OrderLine_Create" (Order = $Order, Build = $Build, LineNo = $LineNo);
+  END LOOP;
+  CALL MICROFLOW Ordering."Order_Log" (Order = $Order, Tag = 'INIT', Tone = Ordering.LogTone.SUCCESS, Message = 'Order ' + $Order/OrderLabel + ' staged. Commit #' + $Hash + ' signed.', IsCustomerVisible = true);
+  RETURN $Order;
+END;
+
+/** Snapshot of one build as an order line with its choices (BR-DATA-03). */
+CREATE OR MODIFY MICROFLOW Ordering."OrderLine_Create" ($Order: Ordering."CustomerOrder", $Build: Catalog."Build", $LineNo: Integer) FOLDER 'Orders'
+BEGIN
+  DECLARE $IsPizza Boolean = $Build/Category = Catalog.MenuCategory.PIZZAS;
+  $Line = CREATE Ordering."OrderLine" ("LineNo" = $LineNo, "ProductCode" = $Build/ProductCode, "ProductName" = $Build/ProductName, "RealName" = $Build/RealName,
+    "SizeLabel" = if $IsPizza then getCaption($Build/Size) else '', "Quantity" = $Build/Quantity, "UnitPrice" = $Build/UnitPrice, "LineTotal" = $Build/LineTotal,
+    "Modifiers" = $Build/Modifiers, "AllergenText" = $Build/AllergenText, Ordering.OrderLine_CustomerOrder = $Order) COMMIT;
+  IF not($IsPizza) THEN
+    $Serving = CREATE Ordering."OrderLineModifier" ("Kind" = 'SERVING', "Label" = $Build/Serving, "IsDefault" = true, Ordering.OrderLineModifier_OrderLine = $Line) COMMIT;
+    RETURN;
+  END IF;
+  $Rows = CALL MICROFLOW Catalog."Build_ListPriceRows" (Build = $Build);
+  $Modifiers = CREATE LIST OF Ordering."OrderLineModifier";
+  LOOP $Row IN $Rows BEGIN
+    $Modifier = CREATE Ordering."OrderLineModifier" ("Position" = $Row/Position, "Kind" = $Row/Kind, "Label" = $Row/Label, "Amount" = $Row/Amount, "IsDefault" = $Row/IsDefault,
+      Ordering.OrderLineModifier_OrderLine = $Line);
+    ADD $Modifier TO $Modifiers;
+  END LOOP;
+  COMMIT $Modifiers;
+END;
+
+/** Places the order of a guest (US-091). The same submit token never creates a second order; an invalid checkout returns nothing and carries its messages. */
+CREATE OR MODIFY MICROFLOW Ordering."Order_Place" ($Session: Ordering."GuestSession", $Checkout: Ordering."Checkout") RETURNS Ordering."CustomerOrder" AS $Order FOLDER 'Orders'
+BEGIN
+  CALL JAVA ACTION Ordering."Object_Lock" (EntityType = Ordering."GuestSession", Target = $Session);
+  RETRIEVE $Existing FROM Ordering."CustomerOrder" WHERE SubmitToken = $Checkout/SubmitToken and IsOpen = true FIRST;
+  IF $Existing != empty and $Checkout/SubmitToken != empty THEN
+    RETURN $Existing;
+  END IF;
+  $IsValid = CALL MICROFLOW Ordering."Checkout_Validate" (Checkout = $Checkout);
+  CALL MICROFLOW Ordering."Cart_Refresh" (Session = $Session);
+  $CartError = CALL MICROFLOW Ordering."Cart_FindProblem" (Session = $Session, IsDelivery = $Checkout/OrderType = Ordering.OrderType.DELIVERY);
+  CHANGE $Checkout ("CartError" = $CartError);
+  IF not($IsValid) or $CartError != '' THEN
+    RETURN empty;
+  END IF;
+  CHANGE $Session ("OrderType" = $Checkout/OrderType) COMMIT;
+  $Totals = CALL MICROFLOW Ordering."Cart_CalculateTotals" (Session = $Session, TipPercent = $Checkout/TipPercent);
+  RETRIEVE $Lines FROM Ordering."CartLine" WHERE Ordering.CartLine_GuestSession = $Session SORT BY LineNo ASC;
+  $Builds = CREATE LIST OF Catalog."Build";
+  LOOP $Line IN $Lines BEGIN
+    $Build = CALL MICROFLOW Ordering."CartLine_ToBuild" (CartLine = $Line);
+    ADD $Build TO $Builds;
+  END LOOP;
+  $Number = CALL MICROFLOW Ordering."OrderNumber_Next" ();
+  $Order = CALL MICROFLOW Ordering."Order_Create" (Number = $Number, Checkout = $Checkout, Builds = $Builds, Totals = $Totals, OrderSource = Ordering.OrderSource.GUEST);
+  CALL MICROFLOW Ordering."Payment_CreateAttempt" (Order = $Order, PaymentMethod = $Checkout/PaymentMethod, TestCard = $Checkout/TestCard);
+  CALL MICROFLOW Ordering."OrderAccess_Grant" (Session = $Session, Order = $Order, WasPlaced = true);
+  RETURN $Order;
+END;
+
+/** First reason why the cart cannot be ordered, or an empty text. */
+CREATE OR MODIFY MICROFLOW Ordering."Cart_FindProblem" ($Session: Ordering."GuestSession", $IsDelivery: Boolean) RETURNS String AS $Problem FOLDER 'Cart'
+BEGIN
+  RETRIEVE $Lines FROM Ordering."CartLine" WHERE Ordering.CartLine_GuestSession = $Session SORT BY LineNo ASC;
+  $Unavailable = FIND $Lines WHERE not($currentObject/IsAvailable);
+  IF $Unavailable != empty THEN
+    RETURN $Unavailable/ProductName + ' is no longer available today. Remove it from your manifest to continue.';
+  END IF;
+  $Subtotal = SUM $Lines OF $currentObject/LineTotal;
+  $ItemCount = SUM $Lines OF $currentObject/Quantity;
+  $HasFood = ANY $Lines WHERE $currentObject/Category != Catalog.MenuCategory.DRINKS;
+  $Missing = CALL MICROFLOW Catalog."Money_Format" (Amount = @Ordering.DeliveryMinimum - $Subtotal);
+  $Minimum = CALL MICROFLOW Catalog."Money_Format" (Amount = @Ordering.DeliveryMinimum);
+  RETURN if $ItemCount = 0 then 'Your manifest is empty. Import a module first.'
+    else if not($HasFood) then 'Add at least one pizza, side or dessert. Drinks-only orders can''t be deployed.'
+    else if $ItemCount > @Ordering.MaxItemsPerOrder then 'Max ' + toString(@Ordering.MaxItemsPerOrder) + ' items per order.'
+    else if $IsDelivery and $Subtotal < @Ordering.DeliveryMinimum then 'Delivery minimum is ' + $Minimum + '. Add ' + $Missing + ' more, or choose pickup.'
+    else '';
+END;
+
+/** Starts a payment attempt; the gateway simulation decides it later (US-102, US-106). */
+CREATE OR MODIFY MICROFLOW Ordering."Payment_CreateAttempt" ($Order: Ordering."CustomerOrder", $PaymentMethod: Enumeration(Ordering."PaymentMethod"), $TestCard: Enumeration(Ordering."TestCard")) FOLDER 'Payment'
+BEGIN
+  DECLARE $AttemptNo Integer = $Order/AttemptCount + 1;
+  DECLARE $IsCard Boolean = $PaymentMethod = Ordering.PaymentMethod.CARD;
+  $Attempt = CREATE Ordering."PaymentAttempt" ("AttemptNo" = $AttemptNo, "PaymentMethod" = $PaymentMethod, "TestCard" = if $IsCard then $TestCard else empty,
+    "Amount" = $Order/Total, "StartedAt" = [%CurrentDateTime%], Ordering.PaymentAttempt_CustomerOrder = $Order) COMMIT;
+  CHANGE $Order ("AttemptCount" = $AttemptNo, "PaymentLabel" = if $IsCard then getCaption($TestCard) else getCaption($PaymentMethod)) COMMIT;
+  CALL MICROFLOW Ordering."Order_Log" (Order = $Order, Tag = 'PAYMENT', Tone = Ordering.LogTone.INFO, IsCustomerVisible = true,
+    Message = if $AttemptNo = 1 then 'Handshake with payment gateway (simulated)…' else 'Retrying payment (attempt ' + toString($AttemptNo) + ' of ' + toString(@Ordering.MaxPaymentAttempts) + ')…');
+END;
+
+/** Retries a failed payment for the same order and amount; false when somebody else was faster (US-106, US-285). */
+CREATE OR MODIFY MICROFLOW Ordering."Payment_Retry" ($OrderNumber: Integer, $PaymentMethod: Enumeration(Ordering."PaymentMethod"), $TestCard: Enumeration(Ordering."TestCard")) RETURNS Boolean AS $IsStarted FOLDER 'Payment'
+BEGIN
+  $Order = CALL MICROFLOW Ordering."Order_Lock" (OrderNumber = $OrderNumber);
+  IF $Order = empty or $Order/OrderStatus != Ordering.OrderStatus.PAYMENT_FAILED THEN
+    RETURN false;
+  END IF;
+  CALL MICROFLOW Ordering."Order_ChangeStatus" (Order = $Order, NewStatus = Ordering.OrderStatus.PAYMENT_PENDING, ActorType = Ordering.ActorType.GUEST, ActorName = 'guest');
+  CALL MICROFLOW Ordering."Payment_CreateAttempt" (Order = $Order, PaymentMethod = $PaymentMethod, TestCard = $TestCard);
+  RETURN true;
+END;
+
+/** Decides the running attempt of a locked order by its test card (SIM-01). */
+CREATE OR MODIFY MICROFLOW Ordering."Payment_Settle" ($Order: Ordering."CustomerOrder") FOLDER 'Payment'
+BEGIN
+  RETRIEVE $Attempt FROM Ordering."PaymentAttempt" WHERE Ordering.PaymentAttempt_CustomerOrder = $Order and AttemptStatus = 'PROCESSING' FIRST;
+  IF $Attempt = empty THEN
+    RETURN;
+  END IF;
+  DECLARE $Failure Enumeration(Ordering."FailureCode") = if $Attempt/TestCard = Ordering.TestCard.VISA_0002 then Ordering.FailureCode.DECLINED
+    else if $Attempt/TestCard = Ordering.TestCard.VISA_9995 then Ordering.FailureCode.INSUFFICIENT_FUNDS
+    else if $Attempt/TestCard = Ordering.TestCard.AMEX_0005 then Ordering.FailureCode.GATEWAY_TIMEOUT else empty;
+  @caption 'Approved?'
+  IF $Failure = empty THEN
+    CALL MICROFLOW Ordering."Payment_Approve" (Order = $Order, Attempt = $Attempt);
+  ELSE
+    CALL MICROFLOW Ordering."Payment_Decline" (Order = $Order, Attempt = $Attempt, Failure = $Failure);
+  END IF;
+END;
+
+/** Payment succeeded: the order is queued and the cart it came from is emptied (US-103). */
+CREATE OR MODIFY MICROFLOW Ordering."Payment_Approve" ($Order: Ordering."CustomerOrder", $Attempt: Ordering."PaymentAttempt") FOLDER 'Payment'
+BEGIN
+  $Hex = CALL JAVA ACTION Ordering."Hex_Random" (Length = 12);
+  DECLARE $TransactionId String = 'txn_sim_' + $Hex;
+  CHANGE $Attempt ("AttemptStatus" = Ordering.AttemptStatus.SUCCEEDED, "DecidedAt" = [%CurrentDateTime%], "TransactionId" = $TransactionId) COMMIT;
+  CHANGE $Order ("PaymentStatus" = Ordering.PaymentStatus.PAID, "PaidAt" = [%CurrentDateTime%], "TransactionId" = $TransactionId);
+  CALL MICROFLOW Ordering."Order_ChangeStatus" (Order = $Order, NewStatus = Ordering.OrderStatus.QUEUED, ActorType = Ordering.ActorType.SIMULATOR, ActorName = 'sim/payment-gateway');
+  $Position = CALL MICROFLOW Ordering."Order_QueuePosition" (Order = $Order);
+  CALL MICROFLOW Ordering."Order_Log" (Order = $Order, Tag = 'PAYMENT', Tone = Ordering.LogTone.SUCCESS, Message = 'Payment confirmed. TxID ' + $TransactionId, IsCustomerVisible = true);
+  CALL MICROFLOW Ordering."Order_Log" (Order = $Order, Tag = 'KITCHEN', Tone = Ordering.LogTone.KITCHEN, Message = 'Order queued at position ' + toString($Position) + '.', IsCustomerVisible = true);
+  RETRIEVE $Access FROM Ordering."OrderAccess" WHERE Ordering.OrderAccess_CustomerOrder = $Order and WasPlaced = true FIRST;
+  IF $Access != empty THEN
+    RETRIEVE $Session FROM $Access/Ordering.OrderAccess_GuestSession;
+    CALL MICROFLOW Ordering."Cart_Clear" (Session = $Session);
+  END IF;
+END;
+
+/** Payment failed: the guest can retry, until the third failure rolls the order back (US-104, US-107). */
+CREATE OR MODIFY MICROFLOW Ordering."Payment_Decline" ($Order: Ordering."CustomerOrder", $Attempt: Ordering."PaymentAttempt", $Failure: Enumeration(Ordering."FailureCode")) FOLDER 'Payment'
+BEGIN
+  CHANGE $Attempt ("AttemptStatus" = Ordering.AttemptStatus.FAILED, "DecidedAt" = [%CurrentDateTime%], "FailureCode" = $Failure) COMMIT;
+  CALL MICROFLOW Ordering."Order_ChangeStatus" (Order = $Order, NewStatus = Ordering.OrderStatus.PAYMENT_FAILED, ActorType = Ordering.ActorType.SIMULATOR, ActorName = 'sim/payment-gateway');
+  CALL MICROFLOW Ordering."Order_Log" (Order = $Order, Tag = 'PAYMENT', Tone = Ordering.LogTone.ERROR, IsCustomerVisible = true,
+    Message = 'ERROR 402: ' + getCaption($Failure) + '. Attempt ' + toString($Attempt/AttemptNo) + ' of ' + toString(@Ordering.MaxPaymentAttempts) + '.');
+  IF $Attempt/AttemptNo >= @Ordering.MaxPaymentAttempts THEN
+    CALL MICROFLOW Ordering."Order_Cancel" (Order = $Order, ActorType = Ordering.ActorType.SYSTEM, ActorName = 'system', Reason = 'Payment failed 3 times', LogMessage = 'Order rolled back: payment failed 3 times.');
+  END IF;
+END;
+
+/** Cancels a locked order and refunds it in full when it was paid (US-111). */
+CREATE OR MODIFY MICROFLOW Ordering."Order_Cancel" ($Order: Ordering."CustomerOrder", $ActorType: Enumeration(Ordering."ActorType"), $ActorName: String, $Reason: String, $LogMessage: String) FOLDER 'Orders'
+BEGIN
+  CHANGE $Order ("CancelledBy" = $ActorType, "CancelReason" = $Reason);
+  IF $Order/PaymentStatus = Ordering.PaymentStatus.PAID THEN
+    $Hex = CALL JAVA ACTION Ordering."Hex_Random" (Length = 12);
+    CHANGE $Order ("PaymentStatus" = Ordering.PaymentStatus.REFUNDED, "RefundId" = 'rfd_sim_' + $Hex, "RefundedAt" = [%CurrentDateTime%]);
+    RETRIEVE $Attempt FROM Ordering."PaymentAttempt" WHERE Ordering.PaymentAttempt_CustomerOrder = $Order and AttemptStatus = 'SUCCEEDED' FIRST;
+    IF $Attempt != empty THEN
+      CHANGE $Attempt ("AttemptStatus" = Ordering.AttemptStatus.REFUNDED, "RefundId" = $Order/RefundId, "RefundedAt" = $Order/RefundedAt) COMMIT;
+    END IF;
+  END IF;
+  CALL MICROFLOW Ordering."Order_ChangeStatus" (Order = $Order, NewStatus = Ordering.OrderStatus.CANCELLED, ActorType = $ActorType, ActorName = $ActorName);
+  CALL MICROFLOW Ordering."Order_Log" (Order = $Order, Tag = 'ROLLBACK', Tone = Ordering.LogTone.ERROR, Message = $LogMessage, IsCustomerVisible = true);
+END;
+
+/** A guest cancels an own order: possible while it is queued or its payment failed (US-108, US-129). Returns the status found when it was too late. */
+CREATE OR MODIFY MICROFLOW Ordering."Order_CancelByGuest" ($OrderNumber: Integer) RETURNS Enumeration(Ordering."OrderStatus") AS $BlockedBy FOLDER 'Orders'
+BEGIN
+  $Order = CALL MICROFLOW Ordering."Order_Lock" (OrderNumber = $OrderNumber);
+  IF $Order/OrderStatus = Ordering.OrderStatus.QUEUED THEN
+    CALL MICROFLOW Ordering."Order_Cancel" (Order = $Order, ActorType = Ordering.ActorType.GUEST, ActorName = 'guest', Reason = 'Cancelled by customer', LogMessage = 'Order rolled back by customer. Refund issued.');
+    RETURN empty;
+  END IF;
+  IF $Order/OrderStatus = Ordering.OrderStatus.PAYMENT_FAILED THEN
+    CALL MICROFLOW Ordering."Order_Cancel" (Order = $Order, ActorType = Ordering.ActorType.GUEST, ActorName = 'guest', Reason = 'Cancelled by customer before payment', LogMessage = 'Order rolled back by customer before payment.');
+    RETURN empty;
+  END IF;
+  RETURN $Order/OrderStatus;
+END;
+
+/** Position in the kitchen queue, 1 for the order that is baked next (BR-SIM-16c). */
+CREATE OR MODIFY MICROFLOW Ordering."Order_QueuePosition" ($Order: Ordering."CustomerOrder") RETURNS Integer AS $Position FOLDER 'Orders'
+BEGIN
+  RETRIEVE $Ahead FROM Ordering."CustomerOrder" WHERE IsOpen = true and OrderStatus = 'QUEUED' and QueuedAt < $Order/QueuedAt;
+  $Count = COUNT $Ahead;
+  RETURN $Count + 1;
+END;
+
+/** Remembers that a session may see an order; the newest entry is the target of ./track.log (BR-NAV-06). */
+CREATE OR MODIFY MICROFLOW Ordering."OrderAccess_Grant" ($Session: Ordering."GuestSession", $Order: Ordering."CustomerOrder", $WasPlaced: Boolean) FOLDER 'Access'
+BEGIN
+  RETRIEVE $Existing FROM Ordering."OrderAccess" WHERE Ordering.OrderAccess_GuestSession = $Session and Ordering.OrderAccess_CustomerOrder = $Order FIRST;
+  IF $Existing = empty THEN
+    $Access = CREATE Ordering."OrderAccess" ("GrantedAt" = [%CurrentDateTime%], "WasPlaced" = $WasPlaced, Ordering.OrderAccess_GuestSession = $Session, Ordering.OrderAccess_CustomerOrder = $Order) COMMIT;
+  ELSE
+    CHANGE $Existing ("GrantedAt" = [%CurrentDateTime%]) COMMIT;
+  END IF;
+END;
+
+/** The order with this number, if the session placed it, looked it up or opened its tracking link; otherwise nothing (LITE-SES-03). */
+CREATE OR MODIFY MICROFLOW Ordering."Order_GetForSession" ($Session: Ordering."GuestSession", $OrderNumber: Integer) RETURNS Ordering."CustomerOrder" AS $Order FOLDER 'Access'
+BEGIN
+  RETRIEVE $Order FROM Ordering."CustomerOrder" WHERE OrderNumber = $OrderNumber and Ordering.OrderAccess_CustomerOrder/Ordering.OrderAccess/Ordering.OrderAccess_GuestSession = $Session FIRST;
+  RETURN $Order;
+END;
+
+/** The order the session dealt with last, in any status, or the last one it placed (US-135, US-002). */
+CREATE OR MODIFY MICROFLOW Ordering."Order_GetLatest" ($Session: Ordering."GuestSession", $OnlyPlaced: Boolean) RETURNS Ordering."CustomerOrder" AS $Order FOLDER 'Access'
+BEGIN
+  RETRIEVE $Accesses FROM Ordering."OrderAccess" WHERE Ordering.OrderAccess_GuestSession = $Session SORT BY GrantedAt DESC;
+  $Latest = FIND $Accesses WHERE $currentObject/WasPlaced or not($OnlyPlaced);
+  IF $Latest = empty THEN
+    RETURN empty;
+  END IF;
+  RETRIEVE $Order FROM $Latest/Ordering.OrderAccess_CustomerOrder;
+  RETURN $Order;
+END;
+
+/** Finds a guest order by number and email (US-133). One message for every mismatch, and a pause after 5 failures in 10 minutes (US-136). */
+CREATE OR MODIFY MICROFLOW Ordering."Order_Lookup" ($Session: Ordering."GuestSession", $NumberText: String, $Email: String) RETURNS Ordering."CustomerOrder" AS $Order FOLDER 'Access'
+BEGIN
+  DECLARE $Digits String = replaceFirst(toUpperCase(trim($NumberText)), '^MX-', '');
+  DECLARE $Number Integer = if isMatch($Digits, '[0-9]{1,9}') then parseInteger($Digits) else 0;
+  DECLARE $Mail String = toLowerCase(trim($Email));
+  RETRIEVE $Found FROM Ordering."CustomerOrder" WHERE OrderNumber = $Number and OrderSource = 'GUEST' FIRST;
+  IF $Found != empty and toLowerCase($Found/ContactEmail) = $Mail THEN
+    CHANGE $Session ("LookupFailures" = 0, "FirstFailureAt" = empty) COMMIT;
+    CALL MICROFLOW Ordering."OrderAccess_Grant" (Session = $Session, Order = $Found, WasPlaced = false);
+    RETURN $Found;
+  END IF;
+  DECLARE $WindowStart DateTime = addMinutes([%CurrentDateTime%], -@Ordering.LookupWindowMinutes);
+  DECLARE $IsNewWindow Boolean = $Session/FirstFailureAt = empty or $Session/FirstFailureAt < $WindowStart;
+  DECLARE $Failures Integer = if $IsNewWindow then 1 else $Session/LookupFailures + 1;
+  CHANGE $Session ("LookupFailures" = $Failures, "FirstFailureAt" = if $IsNewWindow then [%CurrentDateTime%] else $Session/FirstFailureAt,
+    "LookupBlockedUntil" = if $Failures >= @Ordering.MaxLookupFailures then addMinutes([%CurrentDateTime%], @Ordering.LookupWindowMinutes) else $Session/LookupBlockedUntil) COMMIT;
+  RETURN empty;
+END;
+
+/** Opens an order by its personal tracking token and remembers the access (US-121). */
+CREATE OR MODIFY MICROFLOW Ordering."Order_OpenByToken" ($Session: Ordering."GuestSession", $Token: String) RETURNS Ordering."CustomerOrder" AS $Order FOLDER 'Access'
+BEGIN
+  IF length($Token) != 32 THEN
+    RETURN empty;
+  END IF;
+  RETRIEVE $Order FROM Ordering."CustomerOrder" WHERE TrackingToken = $Token and OrderSource = 'GUEST' FIRST;
+  IF $Order != empty THEN
+    CALL MICROFLOW Ordering."OrderAccess_Grant" (Session = $Session, Order = $Order, WasPlaced = false);
+  END IF;
+  RETURN $Order;
+END;
+
+/** Removes sessions (with their carts) whose anonymous user no longer exists; the orders stay reachable by link and lookup (LITE-SES-05). */
+CREATE OR MODIFY MICROFLOW Ordering."Sessions_CleanUp" () FOLDER 'Session'
+BEGIN
+  DECLARE $Limit DateTime = addHours([%CurrentDateTime%], -1);
+  RETRIEVE $Sessions FROM Ordering."GuestSession" WHERE StartedAt < $Limit;
+  $Abandoned = CREATE LIST OF Ordering."GuestSession";
+  LOOP $Session IN $Sessions BEGIN
+    RETRIEVE $User FROM System."User" WHERE Name = $Session/UserName FIRST;
+    @caption 'Session over?'
+    IF $User = empty THEN
+      ADD $Session TO $Abandoned;
+    END IF;
+  END LOOP;
+  DELETE $Abandoned;
+END;

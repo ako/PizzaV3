@@ -1,0 +1,113 @@
+mdl 1;
+-- Simulated customers and housekeeping (EP-14: US-265, US-273).
+
+/** A random orderable product in a valid configuration; sold-out products and options are never used. */
+CREATE OR MODIFY MICROFLOW Simulation."Build_CreateRandom" () RETURNS Catalog."Build" AS $Build FOLDER 'Traffic'
+BEGIN
+  RETRIEVE $Products FROM Catalog."Product" WHERE Status = 'PUBLISHED' and IsOrderable = true;
+  $ProductCount = COUNT $Products;
+  RETRIEVE $Picked FROM Catalog."Product" WHERE Status = 'PUBLISHED' and IsOrderable = true SORT BY SortOrder ASC LIMIT 1 OFFSET floor(random() * $ProductCount);
+  $Product = HEAD $Picked;
+  $Build = CALL MICROFLOW Catalog."Build_CreateDefault" (Product = $Product);
+  DECLARE $Dice Decimal = random();
+  @caption 'Plain item?'
+  IF $Product/Category != Catalog.MenuCategory.PIZZAS THEN
+    CHANGE $Build ("Quantity" = if $Dice < 0.7 then 1 else 2);
+  ELSE
+    RETRIEVE $Extras FROM Catalog."OptionView" WHERE OptionGroup = 'EXTRA' and IsActive = true and IsInStock = true SORT BY Code ASC;
+    $ExtraCount = COUNT $Extras;
+    RETRIEVE $PickedExtra FROM Catalog."OptionView" WHERE OptionGroup = 'EXTRA' and IsActive = true and IsInStock = true SORT BY Code ASC LIMIT 1 OFFSET floor(random() * $ExtraCount);
+    $Extra = HEAD $PickedExtra;
+    CHANGE $Build ("Size" = if $Product/PriceSmall = empty or $Dice < 0.5 then Catalog.ItemSize.MEDIUM else if $Dice < 0.7 then Catalog.ItemSize.SMALL else Catalog.ItemSize.LARGE,
+      "ExtraCodes" = if random() < 0.4 then ',' + $Extra/Code + ',' else ',');
+  END IF;
+  CALL MICROFLOW Catalog."Build_Recalculate" (Build = $Build);
+  RETURN $Build;
+END;
+
+/** Creates one simulated order when it is time and fewer than the maximum are open (US-265). */
+CREATE OR MODIFY MICROFLOW Simulation."Traffic_Spawn" () FOLDER 'Traffic'
+BEGIN
+  RETRIEVE $State FROM Simulation."SimState" FIRST;
+  RETRIEVE $Open FROM Ordering."CustomerOrder" WHERE OrderSource = 'SIMULATOR' and IsOpen = true;
+  $OpenCount = COUNT $Open;
+  @caption 'Not yet, or enough open orders?'
+  IF $State = empty or $State/NextSpawnAt > [%CurrentDateTime%] or $OpenCount >= @Simulation.MaxOpenSimulatedOrders THEN
+    RETURN;
+  END IF;
+  -- 120 seconds with 20 % jitter in both directions
+  CHANGE $State ("NextSpawnAt" = addMilliseconds([%CurrentDateTime%], round(@Simulation.TrafficIntervalSeconds * 1000 * (0.8 + 0.4 * random()) div @Simulation.SpeedFactor))) COMMIT;
+  RETRIEVE $Customers FROM Simulation."SimCustomer";
+  $CustomerCount = COUNT $Customers;
+  RETRIEVE $PickedCustomer FROM Simulation."SimCustomer" SORT BY Email ASC LIMIT 1 OFFSET floor(random() * $CustomerCount);
+  $Customer = HEAD $PickedCustomer;
+  DECLARE $Dice Decimal = random();
+  $Checkout = CREATE Ordering."Checkout" ("OrderType" = if random() < 0.7 then Ordering.OrderType.DELIVERY else Ordering.OrderType.PICKUP,
+    "ContactName" = $Customer/FullName, "ContactEmail" = $Customer/Email, "ContactPhone" = $Customer/Phone, "AddressLine1" = $Customer/AddressLine1, "AddressLine2" = $Customer/AddressLine2,
+    "City" = 'San Francisco', "StateCode" = 'CA', "ZipCode" = $Customer/ZipCode, "TipPercent" = if random() < 0.5 then 15 else 10,
+    "PaymentMethod" = if $Dice < 0.6 then Ordering.PaymentMethod.CARD else if $Dice < 0.8 then Ordering.PaymentMethod.APPLE_PAY else Ordering.PaymentMethod.GOOGLE_PAY,
+    "TestCard" = if $Dice < 0.4 then Ordering.TestCard.VISA_4242 else Ordering.TestCard.MASTERCARD_4444);
+  CALL MICROFLOW Ordering."Checkout_CheckZone" (Checkout = $Checkout);
+  -- The first line is always food and large enough for the delivery minimum: a default pizza next to 0 to 3 random items.
+  $Builds = CREATE LIST OF Catalog."Build";
+  RETRIEVE $Pizzas FROM Catalog."Product" WHERE Category = 'PIZZAS' and IsOrderable = true and Status = 'PUBLISHED' and PriceMedium >= 15;
+  $PizzaCount = COUNT $Pizzas;
+  RETRIEVE $PickedPizza FROM Catalog."Product" WHERE Category = 'PIZZAS' and IsOrderable = true and Status = 'PUBLISHED' and PriceMedium >= 15 SORT BY SortOrder ASC LIMIT 1 OFFSET floor(random() * $PizzaCount);
+  $Pizza = HEAD $PickedPizza;
+  $FirstBuild = CALL MICROFLOW Catalog."Build_CreateDefault" (Product = $Pizza);
+  ADD $FirstBuild TO $Builds;
+  DECLARE $More Integer = floor(random() * 4);
+  WHILE $More > 0 BEGIN
+    $Build = CALL MICROFLOW Simulation."Build_CreateRandom" ();
+    IF $Build/IsAvailable THEN
+      ADD $Build TO $Builds;
+    END IF;
+    SET $More = $More - 1;
+  END WHILE;
+  $Order = CALL MICROFLOW Simulation."Order_CreateFromBuilds" (Checkout = $Checkout, Builds = $Builds, OrderSource = Ordering.OrderSource.SIMULATOR, Number = 0);
+  LOG INFO NODE 'Simulation' 'SPAWN {1} {2} {3} items={4}' WITH ({1} = $Order/OrderLabel, {2} = getKey($Order/OrderType),
+    {3} = if $Order/OrderType = Ordering.OrderType.DELIVERY then $Order/ZipCode else 'COUNTER', {4} = toString($Order/ItemCount));
+  CALL MICROFLOW Simulation."Event_Record" (EventType = Simulation.EventType.ORDER_SPAWNED,
+    Message = 'Spawned ' + $Order/OrderLabel + ' (' + getKey($Order/OrderType) + ', ' + (if $Order/OrderType = Ordering.OrderType.DELIVERY then $Order/ZipCode + ', ' else '') + toString($Order/ItemCount) + ' items)');
+END;
+
+/** Prices the builds by the same rules as a guest order and starts the first payment attempt. Number 0 takes the next free number. */
+CREATE OR MODIFY MICROFLOW Simulation."Order_CreateFromBuilds" ($Checkout: Ordering."Checkout", $Builds: LIST OF Catalog."Build", $OrderSource: Enumeration(Ordering."OrderSource"), $Number: Integer) RETURNS Ordering."CustomerOrder" AS $Order FOLDER 'Traffic'
+BEGIN
+  $Subtotal = SUM $Builds OF $currentObject/LineTotal;
+  $ItemCount = SUM $Builds OF $currentObject/Quantity;
+  $Totals = CREATE Ordering."Totals" ("Subtotal" = $Subtotal, "ItemCount" = round($ItemCount));
+  CALL MICROFLOW Ordering."Totals_Calculate" (Totals = $Totals, CouponCode = '', OrderType = $Checkout/OrderType, TipPercent = $Checkout/TipPercent);
+  DECLARE $OrderNumber Integer = $Number;
+  @caption 'Number given?'
+  IF $Number = 0 THEN
+    $Next = CALL MICROFLOW Ordering."OrderNumber_Next" ();
+    SET $OrderNumber = $Next;
+  END IF;
+  $Order = CALL MICROFLOW Ordering."Order_Create" (Number = $OrderNumber, Checkout = $Checkout, Builds = $Builds, Totals = $Totals, OrderSource = $OrderSource);
+  CALL MICROFLOW Ordering."Payment_CreateAttempt" (Order = $Order, PaymentMethod = $Checkout/PaymentMethod, TestCard = $Checkout/TestCard);
+  RETURN $Order;
+END;
+
+/** Every 15 minutes: removes simulated orders that ended longer ago than the retention time, old events and abandoned guest sessions (US-273). Guest orders always stay. */
+CREATE OR MODIFY MICROFLOW Simulation."Demo_Housekeeping" () FOLDER 'Demo'
+BEGIN
+  RETRIEVE $State FROM Simulation."SimState" FIRST;
+  @caption 'Not due yet?'
+  IF $State = empty or $State/NextHousekeepingAt > [%CurrentDateTime%] THEN
+    RETURN;
+  END IF;
+  CHANGE $State ("NextHousekeepingAt" = addMinutes([%CurrentDateTime%], 15)) COMMIT;
+  DECLARE $Limit DateTime = addHours([%CurrentDateTime%], -@Simulation.RetentionHours);
+  RETRIEVE $OldOrders FROM Ordering."CustomerOrder" WHERE OrderSource = 'SIMULATOR' and IsOpen = false and StatusSince < $Limit;
+  $OrderCount = COUNT $OldOrders;
+  DELETE $OldOrders;
+  RETRIEVE $OldEvents FROM Simulation."SimEvent" WHERE HappenedAt < $Limit;
+  $EventCount = COUNT $OldEvents;
+  DELETE $OldEvents;
+  CALL MICROFLOW Ordering."Sessions_CleanUp" ();
+  IF $OrderCount + $EventCount > 0 THEN
+    LOG INFO NODE 'Simulation' 'HOUSEKEEPING orders={1} events={2}' WITH ({1} = toString($OrderCount), {2} = toString($EventCount));
+    CALL MICROFLOW Simulation."Event_Record" (EventType = Simulation.EventType.HOUSEKEEPING, Message = 'Removed ' + toString($OrderCount) + ' orders and ' + toString($EventCount) + ' events');
+  END IF;
+END;

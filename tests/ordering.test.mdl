@@ -1,0 +1,203 @@
+mdl 1;
+-- Unit tests of cart, pricing, checkout, payment and access rules (EP-04 to EP-07).
+
+/**
+ * @test US-061 equal builds share one cart line and the 30 item limit holds
+ * @expect $first/Outcome = Ordering.CartOutcome.ADDED
+ * @expect $second/Outcome = Ordering.CartOutcome.ADDED
+ * @expect $second/Quantity = 3
+ * @expect $lineCount = 1
+ * @expect $third/Outcome = Ordering.CartOutcome.LINE_LIMIT
+ * @expect $third/Quantity = 10
+ */
+$session = create Ordering."GuestSession" ("UserName" = 'test-061') commit;
+retrieve $product from Catalog."Product" where Code = 'PZ-02' first;
+$build = call microflow Catalog."Build_CreateDefault"(Product = $product);
+$first = call microflow Ordering."Cart_AddBuild"(Session = $session, Build = $build, EditedLine = empty);
+change $build ("Quantity" = 2);
+$second = call microflow Ordering."Cart_AddBuild"(Session = $session, Build = $build, EditedLine = empty);
+retrieve $lines from Ordering."CartLine" where Ordering.CartLine_GuestSession = $session;
+$lineCount = count $lines;
+change $build ("Quantity" = 9);
+$third = call microflow Ordering."Cart_AddBuild"(Session = $session, Build = $build, EditedLine = empty);
+/
+
+/**
+ * @test US-062 a cart holds at most 30 items
+ * @expect $more = false
+ * @expect $result/Outcome = Ordering.CartOutcome.CART_LIMIT
+ */
+$session = create Ordering."GuestSession" ("UserName" = 'test-062') commit;
+$l1 = create Ordering."CartLine" ("LineNo" = 1, "Quantity" = 10, "ProductCode" = 'DR-01', "ConfigKey" = 'a', Ordering.CartLine_GuestSession = $session) commit;
+$l2 = create Ordering."CartLine" ("LineNo" = 2, "Quantity" = 10, "ProductCode" = 'DR-03', "ConfigKey" = 'b', Ordering.CartLine_GuestSession = $session) commit;
+$l3 = create Ordering."CartLine" ("LineNo" = 3, "Quantity" = 9, "ProductCode" = 'DR-04', "ConfigKey" = 'c', Ordering.CartLine_GuestSession = $session) commit;
+$l4 = create Ordering."CartLine" ("LineNo" = 4, "Quantity" = 1, "ProductCode" = 'DR-05', "ConfigKey" = 'd', Ordering.CartLine_GuestSession = $session) commit;
+$more = call microflow Ordering."CartLine_ChangeQuantity"(Session = $session, LineNo = 4, Step = 1);
+retrieve $product from Catalog."Product" where Code = 'PZ-02' first;
+$build = call microflow Catalog."Build_CreateDefault"(Product = $product);
+$result = call microflow Ordering."Cart_AddBuild"(Session = $session, Build = $build, EditedLine = empty);
+/
+
+/**
+ * @test US-067 delivery totals: fee, tax after discount and 15 % tip
+ * @expect $totals/DeliveryFee = 3.99
+ * @expect $totals/Tax = 1.59
+ * @expect $totals/Tip = 2.77
+ * @expect $totals/Total = 26.84
+ * @expect $totals/MissingForFree = 21.51
+ */
+$totals = create Ordering."Totals" ("Subtotal" = 18.49, "ItemCount" = 1);
+call microflow Ordering."Totals_Calculate"(Totals = $totals, CouponCode = '', OrderType = Ordering.OrderType.DELIVERY, TipPercent = 15);
+/
+
+/**
+ * @test US-068 delivery is free from 40.00 and pickup never has a fee or tip
+ * @expect $atLimit/DeliveryFee = 0
+ * @expect $atLimit/FeeWaiver = Ordering.FeeWaiver.THRESHOLD
+ * @expect $below/DeliveryFee = 3.99
+ * @expect $pickup/DeliveryFee = 0
+ * @expect $pickup/Tip = 0
+ * @expect $pickup/FeeWaiver = Ordering.FeeWaiver.NONE
+ */
+$atLimit = create Ordering."Totals" ("Subtotal" = 40);
+call microflow Ordering."Totals_Calculate"(Totals = $atLimit, CouponCode = '', OrderType = Ordering.OrderType.DELIVERY, TipPercent = 0);
+$below = create Ordering."Totals" ("Subtotal" = 39.99);
+call microflow Ordering."Totals_Calculate"(Totals = $below, CouponCode = '', OrderType = Ordering.OrderType.DELIVERY, TipPercent = 0);
+$pickup = create Ordering."Totals" ("Subtotal" = 12);
+call microflow Ordering."Totals_Calculate"(Totals = $pickup, CouponCode = '', OrderType = Ordering.OrderType.PICKUP, TipPercent = 20);
+/
+
+/**
+ * @test US-069 an unknown coupon keeps the cart unchanged and says so
+ * @expect $message = 'Coupon not found: NOPE'
+ * @expect $empty = 'Enter a coupon code.'
+ * @expect $session/CouponCode = empty
+ */
+$session = create Ordering."GuestSession" ("UserName" = 'test-069') commit;
+$message = call microflow Ordering."Cart_ApplyCoupon"(Session = $session, Code = ' nope ');
+$empty = call microflow Ordering."Cart_ApplyCoupon"(Session = $session, Code = '');
+/
+
+/**
+ * @test US-083 zones: 94103 is served, 10001 is not
+ * @expect $good/DistanceMiles = 1.4
+ * @expect $good/ZipError = ''
+ * @expect $bad/ZipError = '10001 is outside our delivery zone. We deliver to 94102, 94103, 94105, 94107, 94110, 94114, 94117, 94158.'
+ * @expect $short/ZipError = 'ZIP_CODE must be 5 digits'
+ */
+$good = create Ordering."Checkout" ("ZipCode" = '94103');
+call microflow Ordering."Checkout_CheckZone"(Checkout = $good);
+$bad = create Ordering."Checkout" ("ZipCode" = '10001');
+call microflow Ordering."Checkout_CheckZone"(Checkout = $bad);
+$short = create Ordering."Checkout" ("ZipCode" = '9410');
+call microflow Ordering."Checkout_CheckZone"(Checkout = $short);
+/
+
+/**
+ * @test US-082 phone numbers are normalised and invalid ones refused
+ * @expect $a = '(415) 555-0199'
+ * @expect $b = '(415) 555-0199'
+ * @expect $c = ''
+ */
+$a = call microflow Ordering."Phone_Normalize"(Input = '+1 415.555.0199');
+$b = call microflow Ordering."Phone_Normalize"(Input = '4155550199');
+$c = call microflow Ordering."Phone_Normalize"(Input = '555-0199');
+/
+
+/**
+ * @test US-101 an empty checkout reports every required field
+ * @expect $valid = false
+ * @expect $checkout/NameError = 'CONTACT_NAME is required'
+ * @expect $checkout/Line1Error = 'ADDRESS_LINE_1 is required'
+ * @expect $checkout/ErrorCount = 5
+ */
+$checkout = create Ordering."Checkout" ();
+$valid = call microflow Ordering."Checkout_Validate"(Checkout = $checkout);
+/
+
+/**
+ * @test US-091 US-103 an order is placed once per submit token, approved and empties the cart
+ * @expect $same = true
+ * @expect $order/ItemCount = 1
+ * @expect $paid/OrderStatus = Ordering.OrderStatus.QUEUED
+ * @expect $paid/PaymentStatus = Ordering.PaymentStatus.PAID
+ * @expect $left = 0
+ */
+$session = create Ordering."GuestSession" ("UserName" = 'test-091') commit;
+retrieve $product from Catalog."Product" where Code = 'PZ-05' first;
+$build = call microflow Catalog."Build_CreateDefault"(Product = $product);
+call microflow Ordering."Cart_AddBuild"(Session = $session, Build = $build, EditedLine = empty);
+$checkout = create Ordering."Checkout" ("SubmitToken" = 'test-token-091', "ContactName" = 'Test Guest', "ContactEmail" = 'test@example.com', "ContactPhone" = '4155550199', "AddressLine1" = '1 Test Street', "ZipCode" = '94103');
+$order = call microflow Ordering."Order_Place"(Session = $session, Checkout = $checkout);
+$again = call microflow Ordering."Order_Place"(Session = $session, Checkout = $checkout);
+declare $same Boolean = $order = $again;
+call microflow Ordering."Payment_Settle"(Order = $order);
+retrieve $paid from Ordering."CustomerOrder" where OrderNumber = $order/OrderNumber first;
+retrieve $lines from Ordering."CartLine" where Ordering.CartLine_GuestSession = $session;
+$left = count $lines;
+/
+
+/**
+ * @test US-104 US-107 a declined card can be retried; the third failure cancels the order
+ * @expect $afterFirst = 'PAYMENT_FAILED'
+ * @expect $retry = true
+ * @expect $final/OrderStatus = Ordering.OrderStatus.CANCELLED
+ * @expect $final/CancelReason = 'Payment failed 3 times'
+ * @expect $final/AttemptCount = 3
+ * @expect $late = false
+ */
+$checkout = create Ordering."Checkout" ("OrderType" = Ordering.OrderType.PICKUP, "ContactName" = 'Test');
+$totals = create Ordering."Totals" ("Subtotal" = 20, "Total" = 21.73);
+$builds = create list of Catalog."Build";
+$order = call microflow Ordering."Order_Create"(Number = 990104, Checkout = $checkout, Builds = $builds, Totals = $totals, OrderSource = Ordering.OrderSource.GUEST);
+call microflow Ordering."Payment_CreateAttempt"(Order = $order, PaymentMethod = Ordering.PaymentMethod.CARD, TestCard = Ordering.TestCard.VISA_0002);
+call microflow Ordering."Payment_Settle"(Order = $order);
+declare $afterFirst String = getKey($order/OrderStatus);
+$retry = call microflow Ordering."Payment_Retry"(OrderNumber = 990104, PaymentMethod = Ordering.PaymentMethod.CARD, TestCard = Ordering.TestCard.VISA_9995);
+$locked = call microflow Ordering."Order_Lock"(OrderNumber = 990104);
+call microflow Ordering."Payment_Settle"(Order = $locked);
+call microflow Ordering."Payment_Retry"(OrderNumber = 990104, PaymentMethod = Ordering.PaymentMethod.CARD, TestCard = Ordering.TestCard.AMEX_0005);
+$locked2 = call microflow Ordering."Order_Lock"(OrderNumber = 990104);
+call microflow Ordering."Payment_Settle"(Order = $locked2);
+$final = call microflow Ordering."Order_Lock"(OrderNumber = 990104);
+$late = call microflow Ordering."Payment_Retry"(OrderNumber = 990104, PaymentMethod = Ordering.PaymentMethod.CARD, TestCard = Ordering.TestCard.VISA_4242);
+/
+
+/**
+ * @test US-108 US-111 US-129 a queued order can be cancelled with a refund, a baking one cannot
+ * @expect $first = empty
+ * @expect $refunded/PaymentStatus = Ordering.PaymentStatus.REFUNDED
+ * @expect $second = Ordering.OrderStatus.BAKING
+ */
+$checkout = create Ordering."Checkout" ("OrderType" = Ordering.OrderType.PICKUP, "ContactName" = 'Test');
+$totals = create Ordering."Totals" ("Subtotal" = 20, "Total" = 21.73);
+$builds = create list of Catalog."Build";
+$order1 = call microflow Ordering."Order_Create"(Number = 990108, Checkout = $checkout, Builds = $builds, Totals = $totals, OrderSource = Ordering.OrderSource.GUEST);
+call microflow Ordering."Payment_CreateAttempt"(Order = $order1, PaymentMethod = Ordering.PaymentMethod.APPLE_PAY, TestCard = empty);
+call microflow Ordering."Payment_Settle"(Order = $order1);
+$first = call microflow Ordering."Order_CancelByGuest"(OrderNumber = 990108);
+retrieve $refunded from Ordering."CustomerOrder" where OrderNumber = 990108 first;
+$order2 = call microflow Ordering."Order_Create"(Number = 990109, Checkout = $checkout, Builds = $builds, Totals = $totals, OrderSource = Ordering.OrderSource.GUEST);
+change $order2 ("OrderStatus" = Ordering.OrderStatus.BAKING) commit;
+$second = call microflow Ordering."Order_CancelByGuest"(OrderNumber = 990109);
+/
+
+/**
+ * @test US-133 US-136 lookup needs number and email, and pauses after five failures
+ * @expect $found/OrderNumber = 1040
+ * @expect $session/LookupFailures = 5
+ * @expect $blocked = true
+ * @expect $allowed/OrderNumber = 1040
+ * @expect $denied = empty
+ */
+$session = create Ordering."GuestSession" ("UserName" = 'test-133') commit;
+$found = call microflow Ordering."Order_Lookup"(Session = $session, NumberText = ' mx-1040 ', Email = 'Jordan.Lee@example.com');
+declare $n Integer = 0;
+while $n < 5 begin
+  $wrong = call microflow Ordering."Order_Lookup"(Session = $session, NumberText = '1040', Email = 'other@example.com');
+  set $n = $n + 1;
+end while;
+declare $blocked Boolean = $session/LookupBlockedUntil > [%CurrentDateTime%];
+$allowed = call microflow Ordering."Order_GetForSession"(Session = $session, OrderNumber = 1040);
+$denied = call microflow Ordering."Order_GetForSession"(Session = $session, OrderNumber = 1001);
+/

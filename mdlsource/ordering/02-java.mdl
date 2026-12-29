@@ -1,0 +1,45 @@
+mdl 1;
+-- Small platform helpers that Mendix expressions do not offer.
+
+/** Random lower-case hexadecimal text from a secure source, for hashes, tokens and simulated transaction ids. */
+CREATE OR MODIFY JAVA ACTION Ordering."Hex_Random" FOLDER 'Tools' ( Length: Integer NOT NULL ) RETURNS String
+AS $$
+StringBuilder text = new StringBuilder();
+while (text.length() < Length) {
+	text.append(Integer.toHexString(RANDOM.nextInt(16)));
+}
+return text.toString();
+$$
+EXTRA CODE $$
+private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
+$$;
+
+/** Formats a moment in the time zone of the store (America/Los_Angeles), whatever the time zone of the visitor. */
+CREATE OR MODIFY JAVA ACTION Ordering."StoreTime_Format" FOLDER 'Tools' ( Moment: DateTime, Pattern: String NOT NULL ) RETURNS String
+AS $$
+if (Moment == null) {
+	return "";
+}
+return java.time.format.DateTimeFormatter.ofPattern(Pattern, java.util.Locale.US).withZone(java.time.ZoneId.of("America/Los_Angeles")).format(Moment.toInstant());
+$$;
+
+/** Start of the current day in the time zone of the store. */
+CREATE OR MODIFY JAVA ACTION Ordering."StoreTime_StartOfDay" FOLDER 'Tools' () RETURNS DateTime
+AS $$
+return java.util.Date.from(java.time.LocalDate.now(java.time.ZoneId.of("America/Los_Angeles")).atStartOfDay(java.time.ZoneId.of("America/Los_Angeles")).toInstant());
+$$;
+
+/** Takes a row lock on the object until the current transaction ends, so that two actions on it run one after the other. */
+CREATE OR MODIFY JAVA ACTION Ordering."Object_Lock" FOLDER 'Tools' ( EntityType: ENTITY <pEntity> NOT NULL, Target: pEntity NOT NULL ) RETURNS Boolean
+AS $$
+String table = Core.getDatabaseTableName(Core.getMetaObject(EntityType));
+long id = Target.getId().toLong();
+return Core.dataStorage().executeWithConnection(getContext(), connection -> {
+	try (java.sql.PreparedStatement statement = connection.prepareStatement("SELECT id FROM \"" + table + "\" WHERE id = ? FOR UPDATE")) {
+		statement.setLong(1, id);
+		return statement.executeQuery().next();
+	} catch (java.sql.SQLException e) {
+		throw new com.mendix.systemwideinterfaces.MendixRuntimeException("The object could not be locked.", e);
+	}
+});
+$$;

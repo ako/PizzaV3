@@ -1,0 +1,42 @@
+[
+ {
+  "Code": "CU-01",
+  "Handle": "Marek // Moto-v3",
+  "FullName": "Marek Nowak",
+  "Vehicle": "SCOOTER",
+  "Plate": "8MXD992",
+  "CourierStatus": "AVAILABLE"
+ },
+ {
+  "Code": "CU-02",
+  "Handle": "Alex // Node-v2",
+  "FullName": "Alex Rivera",
+  "Vehicle": "CAR",
+  "Plate": "7GIT204",
+  "CourierStatus": "AVAILABLE"
+ },
+ {
+  "Code": "CU-03",
+  "Handle": "Sofia // eBike-v4",
+  "FullName": "Sofia Conti",
+  "Vehicle": "E-BIKE",
+  "Plate": "EB-304",
+  "CourierStatus": "AVAILABLE"
+ },
+ {
+  "Code": "CU-04",
+  "Handle": "Priya // Moto-v5",
+  "FullName": "Priya Raman",
+  "Vehicle": "SCOOTER",
+  "Plate": "9DEV500",
+  "CourierStatus": "AVAILABLE"
+ },
+ {
+  "Code": "CU-05",
+  "Handle": "Tomas // Node-v1",
+  "FullName": "Tomas Berg",
+  "Vehicle": "CAR",
+  "Plate": "5OFF005",
+  "CourierStatus": "OFF_DUTY"
+ }
+]
