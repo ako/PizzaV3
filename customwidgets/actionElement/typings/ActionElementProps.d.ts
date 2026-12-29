@@ -17,6 +17,7 @@ export interface ActionElementContainerProps {
     onClickAction?: ActionValue;
     asLink: boolean;
     href?: DynamicValue<string>;
+    activePaths: string;
     disabledWhen?: DynamicValue<boolean>;
     disabledFocusable: boolean;
     label?: DynamicValue<string>;
@@ -41,6 +42,7 @@ export interface ActionElementPreviewProps {
     onClickAction: {} | null;
     asLink: boolean;
     href: string;
+    activePaths: string;
     disabledWhen: string;
     disabledFocusable: boolean;
     label: string;

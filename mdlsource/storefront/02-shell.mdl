@@ -1,0 +1,94 @@
+mdl 1;
+-- The frame around every shop screen (EP-01): header, sidebar, footer, tab bar, notifications.
+
+
+CREATE OR MODIFY MICROFLOW Storefront."Status_Describe" ($Status: Enumeration(Ordering."OrderStatus")) RETURNS Storefront."StatusLabel" AS $Label FOLDER 'Shell'
+BEGIN
+  DECLARE $Dev String = if $Status = Ordering.OrderStatus.PAYMENT_PENDING then 'STAGED' else if $Status = Ordering.OrderStatus.READY_FOR_DISPATCH then 'DISPATCH_READY'
+    else if $Status = Ordering.OrderStatus.READY_FOR_PICKUP then 'READY_TO_PULL' else if $Status = Ordering.OrderStatus.OUT_FOR_DELIVERY then 'IN_TRANSIT'
+    else if $Status = Ordering.OrderStatus.DELIVERED then 'DEPLOYED' else if $Status = Ordering.OrderStatus.PICKED_UP then 'PULLED'
+    else if $Status = Ordering.OrderStatus.CANCELLED then 'ROLLED_BACK' else getKey($Status);
+  DECLARE $Css String = if $Status = Ordering.OrderStatus.PAYMENT_PENDING then 'g-st-staged' else if $Status = Ordering.OrderStatus.PAYMENT_FAILED or $Status = Ordering.OrderStatus.CANCELLED then 'g-st-failed'
+    else if $Status = Ordering.OrderStatus.QUEUED then 'g-st-queued' else if $Status = Ordering.OrderStatus.BAKING then 'g-st-baking' else if $Status = Ordering.OrderStatus.QA_CHECK then 'g-st-qa'
+    else if $Status = Ordering.OrderStatus.DELIVERED or $Status = Ordering.OrderStatus.PICKED_UP then 'g-st-deployed' else 'g-st-dispatch';
+  $Label = CREATE Storefront."StatusLabel" ("DevLabel" = $Dev, "PlainLabel" = getCaption($Status), "CssClass" = $Css);
+  RETURN $Label;
+END;
+
+/** Does nothing itself: a page button calls it to write a value into a page variable through its return mapping. */
+CREATE OR MODIFY NANOFLOW Storefront."Variable_Set" () RETURNS Boolean AS $Done FOLDER 'Shell'
+BEGIN
+  RETURN true;
+END;
+
+/** Data of the frame. */
+CREATE OR MODIFY MICROFLOW Storefront."Shell_Get" () RETURNS Storefront."ShellView" AS $Shell FOLDER 'Shell'
+BEGIN
+  $Shell = CREATE Storefront."ShellView" ();
+  CALL MICROFLOW Storefront."Shell_Fill" (Shell = $Shell);
+  RETURN $Shell;
+END;
+
+CREATE OR MODIFY MICROFLOW Storefront."Shell_Fill" ($Shell: Storefront."ShellView") FOLDER 'Shell'
+BEGIN
+  $Session = CALL MICROFLOW Ordering."Session_Get" ();
+  RETRIEVE $Lines FROM Ordering."CartLine" WHERE Ordering.CartLine_GuestSession = $Session;
+  $ItemCount = SUM $Lines OF $currentObject/Quantity;
+  RETRIEVE $State FROM Simulation."SimState" FIRST;
+  $Year = CALL JAVA ACTION Ordering."StoreTime_Format" (Moment = [%CurrentDateTime%], Pattern = 'yyyy');
+  $Order = CALL MICROFLOW Ordering."Order_GetLatest" (Session = $Session, OnlyPlaced = true);
+  CHANGE $Shell ("ItemCount" = round($ItemCount), "HasItems" = $ItemCount > 0, "CheckoutHint" = if $ItemCount > 0 then 'Checkout' else 'Your manifest is empty. Import a module first.',
+    "YearLabel" = $Year, "SessionKey" = $Session/SessionKey, "ResetMark" = if $State = empty then '' else toString($State/ResetCount),
+    "HasOrder" = $Order != empty, "TrackHref" = if $Order = empty then '/p/track' else '/p/track/' + $Order/OrderLabel);
+  IF $Order != empty THEN
+    $Status = CALL MICROFLOW Storefront."Status_Describe" (Status = $Order/OrderStatus);
+    CHANGE $Shell ("OrderNumber" = $Order/OrderNumber, "OrderLabel" = $Order/OrderLabel, "StatusLabel" = $Status/DevLabel, "StatusText" = $Status/PlainLabel, "StatusClass" = $Status/CssClass);
+  END IF;
+END;
+
+/** Brings the frame up to date after the cart or an order changed. */
+CREATE OR MODIFY MICROFLOW Storefront."Shell_Refresh" ($Shell: Storefront."ShellView") FOLDER 'Shell'
+BEGIN
+  CALL MICROFLOW Storefront."Shell_Fill" (Shell = $Shell);
+  CHANGE $Shell REFRESH;
+END;
+
+/** Tells the visitor when the demo was reset or a cart got lost since the last visit (US-270, US-286). */
+CREATE OR MODIFY NANOFLOW Storefront."Shell_Load" ($Shell: Storefront."ShellView") FOLDER 'Shell'
+BEGIN
+  $Change = CALL JAVASCRIPT ACTION Storefront."Visit_Compare" (SessionKey = $Shell/SessionKey, ResetMark = $Shell/ResetMark, ItemCount = $Shell/ItemCount);
+  IF $Change = 'RESET' THEN
+    CALL JAVASCRIPT ACTION Storefront."Toast_Show" (Message = 'Demo data was reset. Your cart and session orders were cleared.', Tone = 'INFO', ActionLabel = '', ActionEvent = '');
+  ELSIF $Change = 'LOST' THEN
+    CALL JAVASCRIPT ACTION Storefront."Toast_Show" (Message = 'Your session expired and the cart was cleared. You are in a new guest session.', Tone = 'INFO', ActionLabel = '', ActionEvent = '');
+  END IF;
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Shell_CartChanged" ($Shell: Storefront."ShellView") FOLDER 'Shell'
+BEGIN
+  CALL MICROFLOW Storefront."Shell_Refresh" (Shell = $Shell);
+  CALL JAVASCRIPT ACTION Storefront."Visit_Compare" (SessionKey = $Shell/SessionKey, ResetMark = $Shell/ResetMark, ItemCount = $Shell/ItemCount);
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Shell_Ping" () FOLDER 'Shell'
+BEGIN
+  $Result = CALL JAVASCRIPT ACTION Storefront."Connection_Check" ();
+  IF $Result = 'BACK' THEN
+    CALL JAVASCRIPT ACTION Storefront."Toast_Show" (Message = 'Connection restored. Live updates resumed.', Tone = 'SUCCESS', ActionLabel = '', ActionEvent = '');
+    CALL JAVASCRIPT ACTION Storefront."Event_Send" (Name = 'gp-refresh');
+  END IF;
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Shell_ToggleOrders" ($Shell: Storefront."ShellView") FOLDER 'Shell'
+BEGIN
+  CHANGE $Shell ("IsOrderListOpen" = not($Shell/IsOrderListOpen)) REFRESH;
+END;
+
+-- Access of the visitor: exactly the flows that pages and nanoflows call (maintained by tools/ui2mdl.py).
+GRANT EXECUTE ON NANOFLOW Storefront.Variable_Set TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Shell_Get TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Shell_Refresh TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Shell_Load TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Shell_CartChanged TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Shell_Ping TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Shell_ToggleOrders TO Storefront."Guest";

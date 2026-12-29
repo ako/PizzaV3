@@ -302,6 +302,8 @@ BEGIN
   ELSE
     $NextReset = CALL JAVA ACTION Simulation."Reset_NextMoment" ();
     CHANGE $State ("NextResetAt" = $NextReset) COMMIT;
+    @caption 'A new version may derive product data differently'
+    CALL MICROFLOW Catalog."Products_RefreshDerived" ();
   END IF;
   IF @Simulation.EngineEnabled THEN
     CALL JAVA ACTION Simulation."Engine_Start" ();

@@ -1,0 +1,11 @@
+mdl 1;
+-- App-wide settings that need the pages: anonymous role, navigation, titles.
+ALTER USER ROLE "Guest" ADD MODULE ROLES (Catalog."Guest", Ordering."Guest", Simulation."Guest", Storefront."Guest");
+-- The administrator is the technical account of the platform; it sees the same shop. Accounts for other people do not exist.
+ALTER USER ROLE "Administrator" ADD MODULE ROLES (Catalog."Guest", Ordering."Guest", Simulation."Guest", Storefront."Guest");
+CREATE OR MODIFY NAVIGATION Responsive
+  APP TITLE 'Git Pizza MxDev'
+  HOME PAGE Storefront.Home
+  NOT FOUND PAGE Storefront.NotFound
+{
+};

@@ -22,6 +22,7 @@ PLUGGABLEWIDGET 'com.gitpizza.widgets.actionelement.ActionElement' widget1 {
 | `onClickAction` | action | Yes |  |  | General | Ignored while a previous click is still being handled |
 | `asLink` | boolean | Yes | false |  | General | Render as link |
 | `href` | textTemplate |  |  |  | General | Shown address of a link; the click itself runs the action |
+| `activePaths` | string |  |  |  | General | Comma-separated path prefixes on which this link shows the current page |
 | `disabledWhen` | expression |  | false |  | General | Disabled |
 | `disabledFocusable` | boolean | Yes | false |  | General | Uses aria-disabled, so the hint stays reachable |
 | `label` | textTemplate |  |  |  | Accessibility | Accessible name |

@@ -1,0 +1,92 @@
+<ui>
+<!-- EP-01: the frame around every shop screen (SCR-16) -->
+<snippet name="Shell_Banner" folder="Shell">
+  <div class="demo-banner" role="note"><span class="txt"><strong>DEMO MODE //</strong> <span class="hide-phone">Payments, kitchen and delivery are simulated. No real orders, no real charges.</span><span class="only-phone">Simulated orders &amp; payments</span></span></div>
+</snippet>
+
+<snippet name="Shell_Top" folder="Shell">
+  <use s="Shell_Banner"/>
+  <view ds="mf:Shell_Get">
+    <behavior load="nf:Shell_Load(Shell=$currentObject)" event="gp-cart-changed" onevent="nf:Shell_CartChanged(Shell=$currentObject)"/>
+    <behavior event="gp-open-cart" onevent="page:Cart"/>
+    <behavior ms="5000" interval="nf:Shell_Ping"/>
+    <header class="app-header">
+      <a class="brand" on="page:Home" href="/" label="Git Pizza MxDev home"><img class="logo-h" src="/assets/brand/logo-horizontal.svg" alt="" width="181" height="32"/><img class="logo-m" src="/assets/brand/logo-mark.svg" alt="" width="36" height="36"/></a>
+      <nav class="main-nav" aria-label="Main">
+        <a on="page:Home" href="/" hint="Home" active="/index.html,/p/home">./main.js</a>
+        <a on="page:Menu(Category='pizzas')" href="/p/menu/pizzas" hint="Menu" active="/p/menu,/p/search,/p/configure">./menu.ts</a>
+        <a on="page:Checkout" href="/p/checkout" hint="{CheckoutHint}" active="/p/checkout" disabled="not(@HasItems)">./checkout.yml</a>
+        <a on="mf:Track_Open" href="{TrackHref}" hint="Track order" active="/p/track,/p/order,/p/confirmation,/p/receipt">./track.log</a>
+      </nav>
+      <div class="header-tools">
+        <div class="grep" role="search"><i n="search" class="md c-muted"/><input attr="SearchText" label="Search the menu" ph="grep --pizza '...'" enter="mf:Menu_Search(Shell=$currentObject)"/></div>
+        <a class="icon-btn" on="page:Cart" href="/p/menu/pizzas" label="Cart (manifest), {ItemCount} items" hint="MANIFEST.LOCK — cart"><i n="shopping_cart"/><span class="count-bubble" if="@HasItems">{ItemCount}</span></a>
+      </div>
+    </header>
+  </view>
+</snippet>
+
+<snippet name="Shell_Sidebar" folder="Shell">
+  <view ds="mf:Shell_Get">
+    <behavior event="gp-cart-changed" onevent="mf:Shell_Refresh(Shell=$currentObject)"/>
+    <aside class="sidebar" aria-label="Project Explorer">
+      <div class="sb-head"><div class="t-label c-primary">Project Explorer</div><div class="t-small c-muted mt-8">src/pizza-mxdev/</div></div>
+      <nav aria-label="Project Explorer">
+        <a on="page:Home" href="/" active="/index.html,/p/home"><i n="folder" class="md"/>Root</a>
+        <a on="page:Menu(Category='pizzas')" href="/p/menu/pizzas" active="/p/menu,/p/search,/p/configure"><i n="list" class="md"/>Categories</a>
+        <div class="sub">
+          <a on="page:Menu(Category='pizzas')" href="/p/menu/pizzas" hint="Pizzas">pizzas.json</a>
+          <a on="page:Menu(Category='sides')" href="/p/menu/sides" hint="Sides &amp; Dips">sides.yml</a>
+          <a on="page:Menu(Category='drinks')" href="/p/menu/drinks" hint="Drinks">drinks.env</a>
+          <a on="page:Menu(Category='desserts')" href="/p/menu/desserts" hint="Desserts">desserts.md</a>
+        </div>
+        <a on="nf:Shell_ToggleOrders(Shell=$currentObject)" href="{TrackHref}" hint="My last order" active="/p/track,/p/order,/p/confirmation,/p/receipt" expanded="@IsOrderListOpen" if="@HasOrder"><i n="rocket_launch" class="md"/>Active_Deployments</a>
+        <div class="sub" if="@HasOrder and @IsOrderListOpen">
+          <a on="mf:Track_Open" href="{TrackHref}" label="{OrderLabel}, {StatusText}">{OrderLabel} <span class="badge" dyn="@StatusClass">{StatusLabel}</span></a>
+        </div>
+      </nav>
+      <div class="sb-foot"><a class="btn btn-secondary btn-block" on="page:Menu(Category='pizzas')" href="/p/menu/pizzas" hint="Start a new order"><i n="add" class="md"/>New Branch</a></div>
+    </aside>
+  </view>
+</snippet>
+
+<snippet name="Shell_Bottom" folder="Shell">
+  <view ds="mf:Shell_Get">
+    <behavior event="gp-cart-changed" onevent="mf:Shell_Refresh(Shell=$currentObject)"/>
+    <footer class="app-footer">
+      <div class="f-brand"><img src="/assets/brand/logo-mark.svg" alt="" width="32" height="32"/><div><div>© {YearLabel} Git Pizza MxDev — Mission Kitchen · 2140 Folsom Street, San Francisco, CA 94110 · (415) 555-0142</div><div class="t-micro c-muted">./git-pizza-mxdev --version 1.0.0</div></div></div>
+      <nav aria-label="Footer"><a on="page:Menu(Category='pizzas')" href="/p/menu/pizzas" hint="Menu">menu.ts</a><a on="mf:Track_Open" href="{TrackHref}" hint="Track order">track.log</a><a on="page:Allergen_Notice" href="#allergens" hint="Allergen information">allergens.md</a></nav>
+    </footer>
+    <nav class="bottom-nav" aria-label="Phone tabs">
+      <a on="page:Menu(Category='pizzas')" href="/p/menu/pizzas" label="Menu (Source)" active="/p/menu,/p/search,/p/configure"><i n="code"/>Source</a>
+      <a on="page:Cart" href="/p/menu/pizzas" label="Cart (Deploy), {ItemCount} items" active="/p/checkout"><i n="rocket_launch"/>Deploy<span class="count-bubble" if="@HasItems">{ItemCount}</span></a>
+      <a on="mf:Track_Open" href="{TrackHref}" label="Track order (Trace)" active="/p/track,/p/order,/p/confirmation,/p/receipt"><i n="terminal"/>Trace</a>
+    </nav>
+  </view>
+</snippet>
+
+<layout name="Shop_Layout" folder="Shell" type="Responsive" class="!gp-app has-bottom-nav">
+  <use s="Shell_Top"/>
+  <div class="layout"><use s="Shell_Sidebar"/><main class="content"><placeholder/></main></div>
+  <use s="Shell_Bottom"/>
+</layout>
+<layout name="Bare_Layout" folder="Shell" type="Responsive" class="!gp-app">
+  <use s="Shell_Banner"/>
+  <placeholder/>
+</layout>
+<layout name="Popup_Layout" folder="Shell" type="ModalPopup" class="!gp-popup-frame">
+  <placeholder/>
+</layout>
+
+<page name="Allergen_Notice" title="Allergens" layout="Storefront.Popup_Layout" folder="Shell">
+  <div class="!g-popup">
+    <behavior escape="close" trap="1"/>
+    <div class="scrim"><button class="!g-cover" on="close" label="Close"/></div>
+    <div class="modal dialog" role="alertdialog" aria-modal="true" aria-label="allergens.md">
+      <div class="modal-head"><i n="health_and_safety" class="c-primary"/><h2 class="t-h3">allergens.md</h2></div>
+      <div class="modal-body t-small c-secondary">All items are prepared in a kitchen that handles gluten, milk, eggs, tree nuts, mustard, fish and other allergens. Cross-contact is possible. The Gluten-Free Fork crust is made without gluten ingredients but is not certified gluten-free.</div>
+      <div class="modal-foot"><button class="btn btn-primary" on="close">Close</button></div>
+    </div>
+  </div>
+</page>
+</ui>

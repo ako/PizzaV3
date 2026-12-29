@@ -9,7 +9,8 @@ BEGIN
     RETURN $Existing;
   END IF;
   $Key = CALL JAVA ACTION Ordering."Hex_Random" (Length = 16);
-  $Session = CREATE Ordering."GuestSession" ("UserName" = $currentUser/Name, "SessionKey" = $Key, "StartedAt" = [%CurrentDateTime%]) COMMIT;
+  CALL JAVA ACTION Ordering."Session_Ensure" (UserName = $currentUser/Name, SessionKey = $Key);
+  RETRIEVE $Session FROM Ordering."GuestSession" WHERE UserName = $currentUser/Name FIRST;
   RETURN $Session;
 END;
 

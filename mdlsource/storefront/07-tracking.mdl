@@ -1,0 +1,16 @@
+mdl 1;
+-- Tracking, lookup and receipt (SCR-09, SCR-10, SCR-13).
+/** ./track.log: the order this session dealt with last, or the lookup (US-135). */
+CREATE OR MODIFY MICROFLOW Storefront."Track_Open" () FOLDER 'Tracking'
+BEGIN
+  $Session = CALL MICROFLOW Ordering."Session_Get" ();
+  $Order = CALL MICROFLOW Ordering."Order_GetLatest" (Session = $Session, OnlyPlaced = false);
+  IF $Order = empty THEN
+    SHOW PAGE Storefront.Track_Lookup ();
+  ELSE
+    SHOW PAGE Storefront.Tracking (OrderLabel = $Order/OrderLabel);
+  END IF;
+END;
+
+-- Access of the visitor: exactly the flows that pages and nanoflows call (maintained by tools/ui2mdl.py).
+GRANT EXECUTE ON MICROFLOW Storefront.Track_Open TO Storefront."Guest";

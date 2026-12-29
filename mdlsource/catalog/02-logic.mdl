@@ -174,35 +174,35 @@ BEGIN
   $Sauce = FIND $Defaults WHERE $currentObject/OptionGroup = Catalog.OptionGroup.SAUCE;
   $Cheese = FIND $Defaults WHERE $currentObject/OptionGroup = Catalog.OptionGroup.CHEESE;
   $Included = FILTER $Recipe WHERE not(contains($Product/DefaultRemovedCodes, ',' + $currentObject/IngredientCode + ','));
-  $ToppingHtml = REDUCE $Included FROM '' AS String USING $currentResult + (if $currentResult = '' then '' else '<span class="p">, </span>') + '<span class="s">''' + $currentObject/Name + '''</span>';
+  $ToppingHtml = REDUCE $Included FROM '' AS String USING $currentResult + (if $currentResult = '' then '' else '<span class="g-p">, </span>') + '<span class="g-s">''' + $currentObject/Name + '''</span>';
   $ToppingText = REDUCE $Included FROM '' AS String USING $currentResult + ', ' + $currentObject/Name;
-  DECLARE $Comma String = '<span class="p">,</span>
+  DECLARE $Comma String = '<span class="g-p">,</span>
 ';
-  DECLARE $NoValue String = '<span class="k">null</span>';
+  DECLARE $NoValue String = '<span class="g-k">null</span>';
   CHANGE $Product (
-    "SnippetHtml" = '<span class="k">const</span> pizza <span class="p">=</span> <span class="p">{</span>
-  crust: <span class="s">''' + $Crust/Name + '''</span>' + $Comma
-      + '  sauce: ' + (if $Sauce/IngredientCode = empty then $NoValue else '<span class="s">''' + $Sauce/Name + '''</span>') + $Comma
-      + '  cheese: ' + (if $Cheese/IngredientCode = empty then $NoValue else '<span class="s">''' + $Cheese/Name + '''</span>') + $Comma
-      + '  toppings: <span class="p">[</span>' + $ToppingHtml + '<span class="p">]</span>
-<span class="p">};</span>',
+    "SnippetHtml" = '<span class="g-k">const</span> pizza <span class="g-p">=</span> <span class="g-p">{</span>
+  crust: <span class="g-s">''' + $Crust/Name + '''</span>' + $Comma
+      + '  sauce: ' + (if $Sauce/IngredientCode = empty then $NoValue else '<span class="g-s">''' + $Sauce/Name + '''</span>') + $Comma
+      + '  cheese: ' + (if $Cheese/IngredientCode = empty then $NoValue else '<span class="g-s">''' + $Cheese/Name + '''</span>') + $Comma
+      + '  toppings: <span class="g-p">[</span>' + $ToppingHtml + '<span class="g-p">]</span>
+<span class="g-p">};</span>',
     "SnippetLabel" = 'Ingredients: ' + $Crust/Name + ', ' + $Sauce/Name + ', ' + $Cheese/Name + $ToppingText);
 END;
 
 /** Highlighted block for sides, drinks and desserts: serving, caffeine, allergens and calories. */
 CREATE OR MODIFY MICROFLOW Catalog."Product_BuildItemSnippet" ($Product: Catalog."Product") FOLDER 'Setup'
 BEGIN
-  DECLARE $Comma String = '<span class="p">,</span>
+  DECLARE $Comma String = '<span class="g-p">,</span>
 ';
   RETRIEVE $All FROM Catalog."Allergen" SORT BY SortOrder ASC;
   $Present = FILTER $All WHERE contains($Product/AllergenCodes, ',' + $currentObject/Code + ',');
-  $AllergenHtml = REDUCE $Present FROM '' AS String USING $currentResult + (if $currentResult = '' then '' else '<span class="p">, </span>') + '<span class="s">''' + $currentObject/Code + '''</span>';
+  $AllergenHtml = REDUCE $Present FROM '' AS String USING $currentResult + (if $currentResult = '' then '' else '<span class="g-p">, </span>') + '<span class="g-s">''' + $currentObject/Code + '''</span>';
   CHANGE $Product (
-    "SnippetHtml" = '<span class="k">const</span> ' + (if $Product/Category = Catalog.MenuCategory.SIDES then 'side' else if $Product/Category = Catalog.MenuCategory.DRINKS then 'drink' else 'dessert') + ' <span class="p">= {</span>
-  serving: <span class="s">''' + $Product/Serving + '''</span>' + $Comma
-      + (if $Product/Caffeine = empty then '' else '  caffeine: <span class="s">''' + $Product/Caffeine + '''</span>' + $Comma)
-      + '  allergens: <span class="p">[</span>' + $AllergenHtml + '<span class="p">]</span>' + $Comma
-      + '  kcal: <span class="n">' + toString($Product/KcalRegular) + '</span>
-<span class="p">};</span>',
+    "SnippetHtml" = '<span class="g-k">const</span> ' + (if $Product/Category = Catalog.MenuCategory.SIDES then 'side' else if $Product/Category = Catalog.MenuCategory.DRINKS then 'drink' else 'dessert') + ' <span class="g-p">= {</span>
+  serving: <span class="g-s">''' + $Product/Serving + '''</span>' + $Comma
+      + (if $Product/Caffeine = empty then '' else '  caffeine: <span class="g-s">''' + $Product/Caffeine + '''</span>' + $Comma)
+      + '  allergens: <span class="g-p">[</span>' + $AllergenHtml + '<span class="g-p">]</span>' + $Comma
+      + '  kcal: <span class="g-n">' + toString($Product/KcalRegular) + '</span>
+<span class="g-p">};</span>',
     "SnippetLabel" = 'Serving: ' + $Product/Serving + '. Allergens: ' + $Product/AllergenText + '. ' + toString($Product/KcalRegular) + ' kcal.');
 END;

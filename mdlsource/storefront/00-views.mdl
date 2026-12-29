@@ -1,0 +1,62 @@
+mdl 1;
+-- View objects of the shop: what the pages show, prepared by microflows. None of them is stored.
+
+CREATE MODULE IF NOT EXISTS Storefront;
+CREATE OR MODIFY MODULE ROLE Storefront."Guest" DESCRIPTION 'Anonymous visitor of the shop';
+
+/** What the frame shows; only counts and the number of the visitor's own last order. */
+CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."ShellView" (
+  "ItemCount": Integer DEFAULT 0, "HasItems": Boolean DEFAULT false, "CheckoutHint": String(100), "SearchText": String(100),
+  "HasOrder": Boolean DEFAULT false, "OrderNumber": Integer DEFAULT 0, "OrderLabel": String(12), "TrackHref": String(60),
+  "StatusLabel": String(20), "StatusText": String(40), "StatusClass": String(20), "IsOrderListOpen": Boolean DEFAULT false,
+  "YearLabel": String(4), "SessionKey": String(16), "ResetMark": String(20)
+);
+
+/** Developer label, plain label and colour class of an order status (glossary 1.4). */
+CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."StatusLabel" ( "DevLabel": String(20), "PlainLabel": String(40), "CssClass": String(20) );
+
+/** Everything the home page shows apart from the products; only totals and the visitor's own order. */
+CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."HomeView" (
+  "ModulesLine": String(100), "SoldOutLine": String(100),
+  "CompletedLabel": String(20), "PixelHtml": String(4000), "PixelScale": String(40), "CompletedHint": String(100),
+  "AverageLabel": String(20), "AverageHint": String(120), "HasAverage": Boolean DEFAULT false,
+  "LoadLabel": String(20), "LoadPercent": Integer DEFAULT 0, "LoadHtml": String(4000), "LoadHint": String(120), "IsHeavy": Boolean DEFAULT false,
+  "CouriersLabel": String(20), "CouriersHtml": String(4000),
+  "HasOrder": Boolean DEFAULT false, "OrderNumber": Integer DEFAULT 0, "OrderLabel": String(12), "StatusLabel": String(20), "StatusText": String(40), "StatusClass": String(20),
+  "ProgressPercent": Integer DEFAULT 0, "EtaText": String(60), "StagesHtml": String(2000)
+);
+
+/** Message to show after an action; Tone is SUCCESS, INFO, WARNING or ERROR. */
+CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."Notice" ( "Tone": String(10), "Message": String(400), "IsDone": Boolean DEFAULT false );
+
+/** One line of the order log as the visitor reads it. */
+CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."LogRow" ( "TimeLabel": String(12), "Tag": String(24), "CssClass": String(20), "Message": String(400) );
+
+/** State of the menu: category or search, filters, and the live cart panel. */
+CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."MenuView" (
+  "Category": String(20), "SearchText": String(100), "IsSearch": Boolean DEFAULT false,
+  "OnlyVegetarian": Boolean DEFAULT false, "OnlyVegan": Boolean DEFAULT false, "OnlySpicy": Boolean DEFAULT false,
+  "PizzaCount": Integer DEFAULT 0, "SideCount": Integer DEFAULT 0, "DrinkCount": Integer DEFAULT 0, "DessertCount": Integer DEFAULT 0, "ProductCount": Integer DEFAULT 0,
+  "ResultCount": Integer DEFAULT 0, "ResultLabel": String(120), "FileName": String(20), "HasNoMatch": Boolean DEFAULT false, "HasNoFiltered": Boolean DEFAULT false,
+  "ItemCount": Integer DEFAULT 0, "HasItems": Boolean DEFAULT false, "InstalledLabel": String(60), "TotalLabel": String(20), "SubtotalLabel": String(20), "MoreLabel": String(20)
+);
+
+/** One cart line as text. */
+CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."DebugRow" ( "Label": String(200), "AmountLabel": String(20) );
+
+/** Details of one menu item. */
+CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."ItemView" (
+  "ProductCode": String(10), "Quantity": Integer DEFAULT 1, "ServingText": String(120), "PriceText": String(120), "CaloriesText": String(80), "DietText": String(40), "SpiceText": String(40),
+  "AllergenHtml": String(2000), "AllergenTitle": String(60)
+);
+
+CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."ErrorView" ( "IncidentCode": String(30), "TrackHref": String(60) );
+
+GRANT READ *, WRITE ("SearchText") ON ENTITY Storefront."ShellView" TO Storefront."Guest";
+GRANT READ * ON ENTITY Storefront."HomeView" TO Storefront."Guest";
+GRANT READ * ON ENTITY Storefront."Notice" TO Storefront."Guest";
+GRANT READ * ON ENTITY Storefront."LogRow" TO Storefront."Guest";
+GRANT READ *, WRITE ("SearchText") ON ENTITY Storefront."MenuView" TO Storefront."Guest";
+GRANT READ * ON ENTITY Storefront."DebugRow" TO Storefront."Guest";
+GRANT READ *, WRITE ("Quantity") ON ENTITY Storefront."ItemView" TO Storefront."Guest";
+GRANT READ * ON ENTITY Storefront."ErrorView" TO Storefront."Guest";

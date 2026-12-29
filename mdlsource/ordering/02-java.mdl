@@ -43,3 +43,19 @@ return Core.dataStorage().executeWithConnection(getContext(), connection -> {
 	}
 });
 $$;
+
+/** Creates the session row of a visitor in a transaction of its own. The parts of a page load at the same time, so the first requests of a visitor may meet here: one creates, the others find the row. */
+CREATE OR MODIFY JAVA ACTION Ordering."Session_Ensure" FOLDER 'Session' ( UserName: String NOT NULL, SessionKey: String NOT NULL ) RETURNS Boolean
+AS $$
+synchronized (("guest-session:" + UserName).intern()) {
+	com.mendix.systemwideinterfaces.core.IContext own = Core.createSystemContext();
+	if (Core.createXPathQuery("//Ordering.GuestSession[UserName = $name]").setVariable("name", UserName).execute(own).isEmpty()) {
+		com.mendix.systemwideinterfaces.core.IMendixObject session = Core.instantiate(own, "Ordering.GuestSession");
+		session.setValue(own, "UserName", UserName);
+		session.setValue(own, "SessionKey", SessionKey);
+		session.setValue(own, "StartedAt", new java.util.Date());
+		Core.commit(own, session);
+	}
+	return true;
+}
+$$;

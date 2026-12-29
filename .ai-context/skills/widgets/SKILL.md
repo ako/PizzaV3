@@ -32,7 +32,7 @@ this page.
 | `PLUGGABLEWIDGET` | [SPRINTRFEEDBACK](sprintrfeedback.md) | `SprintrFeedbackWidget.SprintrFeedback` | Feedback | 13 |
 | `PLUGGABLEWIDGET` | [STARRATING](starrating.md) | `com.mendix.widget.custom.starrating.StarRating` | Rating | 6 |
 | `PLUGGABLEWIDGET` | [SWITCH](switch.md) | `com.mendix.widget.custom.switch.Switch` | Switch | 2 |
-| `PLUGGABLEWIDGET` | [ACTIONELEMENT](actionelement.md) | `com.gitpizza.widgets.actionelement.ActionElement` | Action element | 11 |
+| `PLUGGABLEWIDGET` | [ACTIONELEMENT](actionelement.md) | `com.gitpizza.widgets.actionelement.ActionElement` | Action element | 12 |
 | `PLUGGABLEWIDGET` | [PAGEBEHAVIOR](pagebehavior.md) | `com.gitpizza.widgets.pagebehavior.PageBehavior` | Page behavior | 7 |
 | `PLUGGABLEWIDGET` | [NATIVEFEEDBACK](nativefeedback.md) | `com.mendix.widget.native.feedback.Feedback` | Feedback | 0 |
 | `PLUGGABLEWIDGET` | [ACCESSIBILITYHELPER](accessibilityhelper.md) | `com.mendix.widget.web.accessibilityhelper.AccessibilityHelper` | Accessibility helper | 3 |
