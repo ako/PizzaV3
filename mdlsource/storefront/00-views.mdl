@@ -122,7 +122,7 @@ CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."TrackView" (
   "Banner": String(10), "BannerTitle": String(60), "BannerText": String(500),
   "FillStyle": String(30), "Class1": String(40), "Class2": String(40), "Class3": String(40), "Class4": String(40), "Class5": String(40),
   "Time1": String(8), "Time2": String(8), "Time3": String(8), "Time4": String(8), "Time5": String(8), "Label4": String(20), "Label5": String(20), "Sub4": String(40), "Sub5": String(40),
-  "DetailText": String(300), "ProgressKind": String(6), "ProgressLabel": String(6), "ProgressStyle": String(30),
+  "DetailText": String(300), "DetailClass": String(20), "ProgressKind": String(6), "ProgressLabel": String(6), "ProgressStyle": String(30),
   "MapState": String(10), "IsCourierOnMap": Boolean DEFAULT false, "CourierStyle": String(60), "PinLabel": String(80), "MapHint": String(100),
   "HasEta": Boolean DEFAULT false, "EtaLabel": String(20), "EtaMark": String(40), "EtaClock": String(60), "DistanceLabel": String(20),
   "HasCourier": Boolean DEFAULT false, "CourierHandle": String(40), "CourierText": String(120), "CourierStatus": String(60),
@@ -162,7 +162,7 @@ GRANT READ * ON ENTITY Storefront."ConfChoice" TO Storefront."Guest";
 GRANT READ *, WRITE ("CouponInput", "IsConfirming") ON ENTITY Storefront."CartView" TO Storefront."Guest";
 GRANT READ * ON ENTITY Storefront."CartRow" TO Storefront."Guest";
 GRANT READ *, WRITE ("ContactName", "ContactEmail", "ContactPhone", "AddressLine1", "AddressLine2", "City", "StateCode", "ZipCode", "DeliveryNotes") ON ENTITY Storefront."CheckoutView" TO Storefront."Guest";
-GRANT READ *, WRITE ("PaymentMethod", "TestCard", "IsConfirming") ON ENTITY Storefront."PaymentView" TO Storefront."Guest";
+GRANT READ *, WRITE ("State", "PaymentMethod", "TestCard", "IsConfirming") ON ENTITY Storefront."PaymentView" TO Storefront."Guest";
 GRANT READ *, WRITE ("TrackingLink") ON ENTITY Storefront."ConfirmView" TO Storefront."Guest";
 GRANT READ *, WRITE ("IsConfirming") ON ENTITY Storefront."TrackView" TO Storefront."Guest";
 GRANT READ * ON ENTITY Storefront."ReceiptView" TO Storefront."Guest";

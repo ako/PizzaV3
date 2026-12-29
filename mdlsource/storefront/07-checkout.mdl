@@ -232,15 +232,27 @@ BEGIN
 END;
 
 /** Retries with the chosen method; when the order moved on meanwhile the sheet just shows where it stands (US-106). */
-CREATE OR MODIFY MICROFLOW Storefront."Payment_Restart" ($View: Storefront."PaymentView") FOLDER 'Payment'
+CREATE OR MODIFY MICROFLOW Storefront."Payment_Restart" ($View: Storefront."PaymentView") RETURNS String AS $Problem FOLDER 'Payment'
 BEGIN
+  DECLARE $Problem String = '';
   $Session = CALL MICROFLOW Ordering."Session_Get" ();
   $Order = CALL MICROFLOW Ordering."Order_GetForSession" (Session = $Session, OrderNumber = $View/OrderNumber);
   IF $Order != empty and $View/PaymentMethod != empty and ($View/PaymentMethod != Ordering.PaymentMethod.CARD or $View/TestCard != empty) THEN
     $IsStarted = CALL MICROFLOW Ordering."Payment_Retry" (OrderNumber = $Order/OrderNumber, PaymentMethod = $View/PaymentMethod, TestCard = $View/TestCard);
+    SET $Problem = if $IsStarted then '' else 'A payment for this order is already being processed.';
   END IF;
   CALL MICROFLOW Storefront."Payment_Fill" (View = $View);
   CHANGE $View REFRESH;
+  RETURN $Problem;
+END;
+
+/** Retries the payment; when another tab was first, this one says so and shows the running payment (US-285). */
+CREATE OR MODIFY NANOFLOW Storefront."Payment_Submit" ($View: Storefront."PaymentView") FOLDER 'Payment'
+BEGIN
+  $Problem = CALL MICROFLOW Storefront."Payment_Restart" (View = $View);
+  IF $Problem != '' THEN
+    CALL JAVASCRIPT ACTION Storefront."Toast_Show" (Message = $Problem, Tone = 'ERROR', ActionLabel = '', ActionEvent = '');
+  END IF;
 END;
 
 /** Why an order in this status cannot be rolled back by the guest; empty when that is not a matter of being too late (US-130). */
@@ -266,7 +278,7 @@ BEGIN
   $BlockedBy = CALL MICROFLOW Ordering."Order_CancelByGuest" (OrderNumber = $OrderNumber);
   IF $BlockedBy != empty THEN
     $Reason = CALL MICROFLOW Storefront."Rollback_DescribeRefusal" (Status = $BlockedBy);
-    CHANGE $Notice ("Message" = if $Reason = '' then 'This order cannot be cancelled any more.' else $Reason);
+    CHANGE $Notice ("Message" = if $BlockedBy = Ordering.OrderStatus.CANCELLED then 'Order ' + $Order/OrderLabel + ' is already ROLLED_BACK.' else if $Reason = '' then 'This order cannot be cancelled any more.' else $Reason);
     RETURN $Notice;
   END IF;
   CHANGE $Notice ("Tone" = 'INFO', "IsDone" = true, "Message" = 'Order ' + $Order/OrderLabel + ' cancelled. ' + (if $WasPaid then 'Refund of ' + $Total + ' issued (simulated).' else 'Nothing was charged.'));
@@ -276,7 +288,11 @@ END;
 /** Looks for the result every second; a paid order goes on to the confirmation one look later, so that the log can be read. */
 CREATE OR MODIFY NANOFLOW Storefront."Payment_Poll" ($View: Storefront."PaymentView") FOLDER 'Payment'
 BEGIN
-  IF $View/State = 'DONE' THEN
+  IF $View/State = 'LEFT' THEN
+    RETURN;
+  ELSIF $View/State = 'DONE' THEN
+    -- A next tick may come before this sheet is gone; it must not open a second confirmation.
+    CHANGE $View ("State" = 'LEFT');
     SHOW PAGE Storefront.Confirmation (OrderNumber = $View/OrderNumber) WITH NumberOfPagesToClose = 1;
   ELSE
     CALL MICROFLOW Storefront."Payment_Refresh" (View = $View);
@@ -414,6 +430,7 @@ GRANT EXECUTE ON MICROFLOW Storefront.Payment_Get TO Storefront."Guest";
 GRANT EXECUTE ON MICROFLOW Storefront.Payment_Refresh TO Storefront."Guest";
 GRANT EXECUTE ON MICROFLOW Storefront.Payment_ListLog TO Storefront."Guest";
 GRANT EXECUTE ON MICROFLOW Storefront.Payment_Restart TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Payment_Submit TO Storefront."Guest";
 GRANT EXECUTE ON MICROFLOW Storefront.Order_CancelOwn TO Storefront."Guest";
 GRANT EXECUTE ON NANOFLOW Storefront.Payment_Poll TO Storefront."Guest";
 GRANT EXECUTE ON NANOFLOW Storefront.Payment_Choose TO Storefront."Guest";

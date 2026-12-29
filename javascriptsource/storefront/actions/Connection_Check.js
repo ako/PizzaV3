@@ -11,7 +11,7 @@ import { Big } from "big.js";
 // END EXTRA CODE
 
 /**
- * Pings the server; after two failures in a row the CONNECTION_LOST banner shows and polling pauses, at the next success it goes away (US-287). Returns LOST, BACK or an empty text.
+ * Pings the server; after two failures in a row the CONNECTION_LOST banner shows and polling pauses, at the next success it goes away (US-287). Returns FAILED, LOST, BACK or an empty text.
  * @returns {Promise.<string>}
  */
 export async function Connection_Check() {
@@ -36,6 +36,15 @@ export async function Connection_Check() {
 	    banner.setAttribute("role", "alert");
 	    banner.innerHTML = '<span class="g-ms g-md gi-wifi_off"></span><span><span class="g-strong">CONNECTION_LOST //</span> Live updates paused. Reconnecting…</span>';
 	    document.body.prepend(banner);
+	    // The page itself stops refreshing now, so look here until the server answers and let the page check again.
+	    const retry = window.setInterval(() => {
+	        fetch("/favicon.ico?ping=" + Date.now(), { method: "HEAD", cache: "no-store" }).then(answer => {
+	            if (answer.status < 500 && root.classList.contains("gp-offline")) {
+	                window.clearInterval(retry);
+	                window.dispatchEvent(new CustomEvent("gp-online"));
+	            }
+	        }, () => undefined);
+	    }, 3000);
 	    return "LOST";
 	}
 	if (online && root.classList.contains("gp-offline")) {
@@ -43,6 +52,6 @@ export async function Connection_Check() {
 	    document.querySelectorAll(".g-conn-banner").forEach(b => b.remove());
 	    return "BACK";
 	}
-	return "";
+	return online ? "" : "FAILED";
 	// END USER CODE
 }

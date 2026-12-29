@@ -12,7 +12,7 @@ CREATE OR MODIFY SNIPPET Storefront.Menu_Content FOLDER 'Menu' (Params: ( $View:
           tagcontentcontainer s8 {
             actionelement a9 (Class: 'g-file-tab', OnClick: CALL MICROFLOW Storefront.Menu_SelectCategory(View=$currentObject, Category='pizzas'), hint: 'Pizzas', roleName: 'tab', stateName: 'selected', stateValue: '$currentObject/Category = ''pizzas'' and not($currentObject/IsSearch)') {
               template s10 {
-                container i11 (Class: 'g-ms gi-local_pizza g-sm') {
+                container i11 (Class: 'g-ms gi-data_object g-sm') {
                 }
                 dynamictext t12 (Content: 'pizzas.json ')
                 dynamictext t13 (Content: '{1}', ContentParams: ({1} = PizzaCount), Class: 'g-cnt')

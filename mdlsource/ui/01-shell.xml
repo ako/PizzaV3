@@ -9,7 +9,7 @@
   <view ds="mf:Shell_Get">
     <behavior load="nf:Shell_Load(Shell=$currentObject)" event="gp-cart-changed" onevent="nf:Shell_CartChanged(Shell=$currentObject)"/>
     <behavior event="gp-open-cart" onevent="page:Cart"/>
-    <behavior ms="5000" interval="nf:Shell_Ping"/>
+    <behavior ms="5000" interval="nf:Shell_Ping(Shell=$currentObject)" event="gp-online" onevent="nf:Shell_Ping(Shell=$currentObject)"/>
     <header class="app-header">
       <a class="brand" on="page:Home" href="/" label="Git Pizza MxDev home"><img class="logo-h" src="/assets/brand/logo-horizontal.svg" alt="" width="181" height="32"/><img class="logo-m" src="/assets/brand/logo-mark.svg" alt="" width="36" height="36"/></a>
       <nav class="main-nav" aria-label="Main">

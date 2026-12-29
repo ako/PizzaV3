@@ -230,7 +230,7 @@ CREATE OR MODIFY PAGE Storefront.Tracking FOLDER 'Tracking' (Title: 'Track order
               }
             }
             container c149 (Class: 'g-stage-detail', Visible: $currentObject/DetailText != '') {
-              dynamictext t150 (Content: '{1}', ContentParams: ({1} = DetailText), Class: 'g-t-small', DynamicClasses: if $currentObject/StatusLabel = 'g-READY_TO_PULL' then 'g-c-info' else if $currentObject/Banner = 'g-DONE' then 'g-c-green' else '')
+              dynamictext t150 (Content: '{1}', ContentParams: ({1} = DetailText), Class: 'g-t-small', DynamicClasses: $currentObject/DetailClass)
               htmlelement h151 (tagName: 'div', Class: 'g-progress g-orange', Visible: $currentObject/ProgressKind = 'BAKE') {
                 attribute at152 (attributeName: 'role', attributeValueType: 'template', attributeValueTemplate: 'progressbar')
                 attribute at153 (attributeName: 'aria-valuenow', attributeValueType: 'template', attributeValueTemplate: '{1}', attributeValueTemplateParams: ({1} = ProgressLabel))

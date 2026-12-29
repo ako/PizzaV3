@@ -12,11 +12,13 @@
     }
     new MutationObserver(cleanTitle).observe(document.head, { childList: true, subtree: true, characterData: true });
 
-    // After opening a page the client focuses the first link, which would show a focus ring on the logo nobody asked for.
-    var lastKey = 0;
-    document.addEventListener("keydown", function () { lastKey = Date.now(); }, true);
+    // After opening a page the client focuses the first control, which would show a focus ring nobody asked for.
+    var lastInput = 0;
+    ["keydown", "pointerdown"].forEach(function (name) {
+        document.addEventListener(name, function () { lastInput = Date.now(); }, true);
+    });
     document.addEventListener("focusin", function (event) {
-        if (event.target.closest && event.target.closest(".g-brand") && Date.now() - lastKey > 500) {
+        if (event.target.matches && event.target.matches("a, [role=tab]") && Date.now() - lastInput > 500) {
             event.target.blur();
         }
     });
@@ -66,6 +68,76 @@
             },
             function () { notify("That action could not be sent. Check your connection and try again."); }
         );
+    }
+
+    // The client only logs a request that never reached the server; a visitor who just pressed something has to know (US-287).
+    var lastPress = 0;
+    ["pointerdown", "keydown"].forEach(function (name) {
+        document.addEventListener(name, function () { lastPress = Date.now(); }, true);
+    });
+    var send = window.fetch;
+    var running = 0;
+    window.fetch = function (resource, options) {
+        var isAction = Date.now() - lastPress < 1500 && options && String(options.method).toUpperCase() === "POST";
+        if (!isAction) {
+            return send.apply(window, arguments);
+        }
+        running++;
+        return send.apply(window, arguments).catch(function (error) {
+            if (error.name !== "AbortError") {
+                notify("That action could not be sent. Check your connection and try again.");
+            }
+            throw error;
+        }).finally(function () {
+            running--;
+            hold();
+        });
+    };
+
+    // Every choice in the configurator and the checkout sends the whole form along. A press during a running request would
+    // overwrite its result, so it waits its turn. A second press on an order button is dropped (US-288).
+    var waiting = [];
+    var lastTarget = null;
+    var heldUntil = 0;
+    function nameOf(target) {
+        return target.getAttribute("aria-label") && !target.querySelector(".g-nm") ? target.getAttribute("aria-label") : (target.querySelector(".g-nm") || target).textContent;
+    }
+    // Time for a pressed control to send its request, and for an answer to reach the page.
+    function hold() {
+        heldUntil = Date.now() + 120;
+        window.setTimeout(replay, 130);
+    }
+    document.addEventListener("click", function (event) {
+        var target = event.target.closest && event.target.closest("button, a, [role]");
+        if (!event.isTrusted || !target || !target.closest(".g-conf, .g-ctabar, .g-co")) {
+            return;
+        }
+        if (running === 0 && waiting.length === 0 && Date.now() >= heldUntil) {
+            lastTarget = target;
+            hold();
+            return;
+        }
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (!(target === lastTarget && target.classList.contains("g-btn"))) {
+            waiting.push({ target: target, name: nameOf(target) });
+        }
+    }, true);
+    function replay() {
+        if (running > 0 || waiting.length === 0 || Date.now() < heldUntil) {
+            return;
+        }
+        var next = waiting.shift();
+        // The answer may have drawn a list again; then the control with the same name takes the press.
+        var target = next.target.isConnected ? next.target : Array.prototype.find.call(document.querySelectorAll(next.target.tagName), function (candidate) {
+            return candidate.className && nameOf(candidate) === next.name;
+        });
+        lastTarget = target;
+        lastPress = Date.now();
+        if (target) {
+            target.click();
+        }
+        hold();
     }
 
     // The order log follows new lines, unless the reader has scrolled up (US-123).

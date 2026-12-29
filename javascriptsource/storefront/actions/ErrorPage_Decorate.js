@@ -11,13 +11,11 @@ import { Big } from "big.js";
 // END EXTRA CODE
 
 /**
- * Decoration of the error pages: requested path, code rain, latency and uptime; nothing of it is a real measurement or a real trace.
+ * Decoration of the error pages: code rain, latency and uptime; nothing of it is a real measurement or a real trace.
  * @returns {Promise.<boolean>}
  */
 export async function ErrorPage_Decorate() {
 	// BEGIN USER CODE
-	const path = (window.location.pathname + window.location.search).slice(0, 60);
-	document.querySelectorAll(".gp-path").forEach(el => { el.textContent = JSON.stringify(path); });
 	const now = new Date();
 	const start = new Date(now);
 	start.setHours(4, 0, 0, 0);

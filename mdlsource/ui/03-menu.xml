@@ -5,7 +5,7 @@
     <div class="menu-wrap">
       <div class="menu-main">
         <div class="file-tabs" role="tablist" aria-label="Menu categories">
-          <button class="file-tab" role="tab" on="mf:Menu_SelectCategory(View=$currentObject, Category='pizzas')" selected="@Category = 'pizzas' and not(@IsSearch)" hint="Pizzas"><i n="local_pizza" class="sm"/>pizzas.json <span class="cnt">{PizzaCount}</span><span class="sr-only"> — Pizzas</span></button>
+          <button class="file-tab" role="tab" on="mf:Menu_SelectCategory(View=$currentObject, Category='pizzas')" selected="@Category = 'pizzas' and not(@IsSearch)" hint="Pizzas"><i n="data_object" class="sm"/>pizzas.json <span class="cnt">{PizzaCount}</span><span class="sr-only"> — Pizzas</span></button>
           <button class="file-tab" role="tab" on="mf:Menu_SelectCategory(View=$currentObject, Category='sides')" selected="@Category = 'sides' and not(@IsSearch)" hint="Sides &amp; Dips"><i n="tag" class="sm"/>sides.yml <span class="cnt">{SideCount}</span><span class="sr-only"> — Sides &amp; Dips</span></button>
           <button class="file-tab" role="tab" on="mf:Menu_SelectCategory(View=$currentObject, Category='drinks')" selected="@Category = 'drinks' and not(@IsSearch)" hint="Drinks"><i n="settings_ethernet" class="sm"/>drinks.env <span class="cnt">{DrinkCount}</span><span class="sr-only"> — Drinks</span></button>
           <button class="file-tab" role="tab" on="mf:Menu_SelectCategory(View=$currentObject, Category='desserts')" selected="@Category = 'desserts' and not(@IsSearch)" hint="Desserts"><i n="description" class="sm"/>desserts.md <span class="cnt">{DessertCount}</span><span class="sr-only"> — Desserts</span></button>

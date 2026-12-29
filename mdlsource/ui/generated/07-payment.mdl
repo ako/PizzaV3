@@ -242,7 +242,7 @@ CREATE OR MODIFY PAGE Storefront.Payment FOLDER 'Checkout' (Title: 'Payment — 
                 dynamictext t150 (Content: 'Cancel order')
               }
             }
-            actionelement a151 (Class: 'g-btn g-btn-primary', OnClick: CALL MICROFLOW Storefront.Payment_Restart(View=$currentObject), label: 'Retry payment {1}', labelParams: ({1} = TotalLabel)) {
+            actionelement a151 (Class: 'g-btn g-btn-primary', OnClick: CALL NANOFLOW Storefront.Payment_Submit(View=$currentObject), label: 'Retry payment {1}', labelParams: ({1} = TotalLabel)) {
               template s152 {
                 container i153 (Class: 'g-ms gi-replay g-md') {
                 }

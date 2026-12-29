@@ -12,9 +12,9 @@
     <section class="term" aria-label="Stack trace (decorative)"><div class="term-bar"><span class="dots"><i/><i/><i/></span><span>stack_trace.log</span></div>
       <div class="term-body trace" dyn="if $showAll then '' else 'collapsed'">
         <div><span class="ln">1</span><span class="c-error">[FATAL] Uncaught ReferenceError: 'crust' is not defined in scope.</span></div>
-        <div><span class="ln">2</span><span class="k">at</span> <span class="f">Kitchen.assemble</span><span>(</span><raw tag="span" class="s !gp-path" data-role="path"/><span>) </span><span class="cm">// kitchen.ts:102:14</span></div>
-        <div><span class="ln">3</span><span class="k">at</span> <span class="f">Oven.bake</span><span>({{ temp: </span><span class="n">850</span><span>, unit: </span><span class="s">'F'</span><span> }}) </span><span class="cm">// oven.ts:45:22</span></div>
-        <div><span class="ln">4</span><span class="k">at</span> <span class="f">Router.resolve</span><span>(</span><raw tag="span" class="s !gp-path" data-role="path"/><span>) </span><span class="cm">// router.ts:12:3</span></div>
+        <div><span class="ln">2</span><span class="k">at</span> <span class="f">Kitchen.assemble</span><span>(</span><span class="s">"/menu/pizzas/pineapple-on-mainframe"</span><span>) </span><span class="cm">// kitchen.ts:102:14</span></div>
+        <div><span class="ln">3</span><span class="k">at</span> <span class="f">Oven.bake</span><span>({{ temp: </span><span class="n">850</span><span>, unit: </span><span class="s">'F'</span><span> }) </span><span class="cm">// oven.ts:45:22</span></div>
+        <div><span class="ln">4</span><span class="k">at</span> <span class="f">Router.resolve</span><span>(</span><span class="s">"/menu/pizzas/pineapple-on-mainframe"</span><span>) </span><span class="cm">// router.ts:12:3</span></div>
         <div><span class="ln">5</span><span class="k">at</span> <span class="f">GitPizza.boot</span><span>() </span><span class="cm">// main.js:1:1</span></div>
         <button class="btn btn-ghost btn-sm more" on="set:$showAll = true" if="not($showAll)">Show more</button>
       </div></section>

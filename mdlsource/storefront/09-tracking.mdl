@@ -130,7 +130,7 @@ BEGIN
     else if $Status = Ordering.OrderStatus.OUT_FOR_DELIVERY then $Order/CourierHandle + ' is on the way'
     else if $Status = Ordering.OrderStatus.READY_FOR_PICKUP then 'Ready at the counter: 2140 Folsom Street. Show your commit hash #' + $Order/CommitHash + ' at the counter.'
     else if $Status = Ordering.OrderStatus.DELIVERED then 'Delivered. Enjoy your build!' else if $Status = Ordering.OrderStatus.PICKED_UP then 'Picked up. Enjoy your build!' else '';
-  CHANGE $View ("DetailText" = $Text, "ProgressLabel" = toString($Percent) + '%', "ProgressStyle" = 'width:' + toString($Percent) + '%',
+  CHANGE $View ("DetailText" = $Text, "DetailClass" = if $Status = Ordering.OrderStatus.READY_FOR_PICKUP then 'g-c-info' else if $Status = Ordering.OrderStatus.DELIVERED or $Status = Ordering.OrderStatus.PICKED_UP then 'g-c-green' else '', "ProgressLabel" = toString($Percent) + '%', "ProgressStyle" = 'width:' + toString($Percent) + '%',
     "ProgressKind" = if $Status = Ordering.OrderStatus.BAKING then 'BAKE' else if $Status = Ordering.OrderStatus.OUT_FOR_DELIVERY then 'ROUTE' else '',
     "CanRollback" = $Status = Ordering.OrderStatus.QUEUED, "RefusalText" = $Refusal,
     "ConfirmText" = if $Order/PaymentStatus = Ordering.PaymentStatus.PAID then 'Order ' + $Order/OrderLabel + ' has not gone into the oven yet. ' + $Total + ' will be refunded to ' + $Order/PaymentLabel + ' (simulated).' else 'Nothing has been charged.');
@@ -286,7 +286,7 @@ BEGIN
     $UnitPrice = CALL MICROFLOW Catalog."Money_Format" (Amount = $Line/UnitPrice);
     $LineTotal = CALL MICROFLOW Catalog."Money_Format" (Amount = $Line/LineTotal);
     $Choices = CALL MICROFLOW Storefront."Receipt_DescribeChoices" (Line = $Line);
-    $Row = CREATE Storefront."ReceiptRow" ("ProductName" = $Line/ProductName, "SubText" = $Line/RealName + (if $Line/SizeLabel = empty or $Line/SizeLabel = '' then '' else ' · ' + $Line/SizeLabel), "ChoicesHtml" = $Choices, "Modifiers" = $Line/Modifiers,
+    $Row = CREATE Storefront."ReceiptRow" ("ProductName" = $Line/ProductName, "SubText" = $Line/RealName + (if $Line/SizeLabel = empty or $Line/SizeLabel = '' then '' else ' · ' + $Line/SizeLabel), "ChoicesHtml" = $Choices, "Modifiers" = replaceAll($Line/Modifiers, ', ', ' · '),
       "AllergenText" = $Line/AllergenText, "Quantity" = $Line/Quantity, "UnitPriceLabel" = $UnitPrice, "LineTotalLabel" = $LineTotal);
     ADD $Row TO $Rows;
   END LOOP;

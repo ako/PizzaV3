@@ -70,11 +70,29 @@ BEGIN
   CALL JAVASCRIPT ACTION Storefront."Visit_Compare" (SessionKey = $Shell/SessionKey, ResetMark = $Shell/ResetMark, ItemCount = $Shell/ItemCount);
 END;
 
-CREATE OR MODIFY NANOFLOW Storefront."Shell_Ping" () FOLDER 'Shell'
+/** Changes with every reset of the demo data. */
+CREATE OR MODIFY MICROFLOW Storefront."Shell_GetResetMark" () RETURNS String AS $Mark FOLDER 'Shell'
+BEGIN
+  RETRIEVE $State FROM Simulation."SimState" FIRST;
+  RETURN if $State = empty then '' else toString($State/ResetCount);
+END;
+
+/** Every five seconds: is the server there (US-287), and was the demo reset under this open screen (US-270)? */
+CREATE OR MODIFY NANOFLOW Storefront."Shell_Ping" ($Shell: Storefront."ShellView") FOLDER 'Shell'
 BEGIN
   $Result = CALL JAVASCRIPT ACTION Storefront."Connection_Check" ();
+  IF $Result = 'FAILED' or $Result = 'LOST' THEN
+    RETURN;
+  END IF;
   IF $Result = 'BACK' THEN
     CALL JAVASCRIPT ACTION Storefront."Toast_Show" (Message = 'Connection restored. Live updates resumed.', Tone = 'SUCCESS', ActionLabel = '', ActionEvent = '');
+    CALL JAVASCRIPT ACTION Storefront."Event_Send" (Name = 'gp-refresh');
+  END IF;
+  $Mark = CALL MICROFLOW Storefront."Shell_GetResetMark" ();
+  IF $Mark != $Shell/ResetMark THEN
+    CALL MICROFLOW Storefront."Shell_Refresh" (Shell = $Shell);
+    CALL NANOFLOW Storefront."Shell_Load" (Shell = $Shell);
+    CALL JAVASCRIPT ACTION Storefront."Event_Send" (Name = 'gp-cart-changed');
     CALL JAVASCRIPT ACTION Storefront."Event_Send" (Name = 'gp-refresh');
   END IF;
 END;
@@ -90,5 +108,6 @@ GRANT EXECUTE ON MICROFLOW Storefront.Shell_Get TO Storefront."Guest";
 GRANT EXECUTE ON MICROFLOW Storefront.Shell_Refresh TO Storefront."Guest";
 GRANT EXECUTE ON NANOFLOW Storefront.Shell_Load TO Storefront."Guest";
 GRANT EXECUTE ON NANOFLOW Storefront.Shell_CartChanged TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Shell_GetResetMark TO Storefront."Guest";
 GRANT EXECUTE ON NANOFLOW Storefront.Shell_Ping TO Storefront."Guest";
 GRANT EXECUTE ON NANOFLOW Storefront.Shell_ToggleOrders TO Storefront."Guest";

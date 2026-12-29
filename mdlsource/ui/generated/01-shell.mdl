@@ -22,7 +22,7 @@ CREATE OR MODIFY SNIPPET Storefront.Shell_Top FOLDER 'Shell' {
   dataview dv2 (DataSource: MICROFLOW Storefront.Shell_Get) {
     pagebehavior pb3 (onLoad: CALL NANOFLOW Storefront.Shell_Load(Shell=$currentObject), onEvent: CALL NANOFLOW Storefront.Shell_CartChanged(Shell=$currentObject), eventName: 'gp-cart-changed')
     pagebehavior pb4 (onEvent: SHOW PAGE Storefront.Cart, eventName: 'gp-open-cart')
-    pagebehavior pb5 (onInterval: CALL NANOFLOW Storefront.Shell_Ping, intervalMs: 5000)
+    pagebehavior pb5 (onInterval: CALL NANOFLOW Storefront.Shell_Ping(Shell=$currentObject), onEvent: CALL NANOFLOW Storefront.Shell_Ping(Shell=$currentObject), intervalMs: 5000, eventName: 'gp-online')
     container c6 (RenderMode: Header, Class: 'g-app-header') {
       actionelement a7 (Class: 'g-brand', OnClick: SHOW PAGE Storefront.Home, asLink: true, href: '/', label: 'Git Pizza MxDev home') {
         template s8 {

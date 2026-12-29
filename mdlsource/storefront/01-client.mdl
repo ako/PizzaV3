@@ -98,7 +98,7 @@ for (let attempt = 0; attempt < 20; attempt++) {
 return false;
 $$;
 
-/** Pings the server; after two failures in a row the CONNECTION_LOST banner shows and polling pauses, at the next success it goes away (US-287). Returns LOST, BACK or an empty text. */
+/** Pings the server; after two failures in a row the CONNECTION_LOST banner shows and polling pauses, at the next success it goes away (US-287). Returns FAILED, LOST, BACK or an empty text. */
 CREATE OR MODIFY JAVASCRIPT ACTION Storefront."Connection_Check" FOLDER 'Browser' () RETURNS String PLATFORM Web
 AS $$
 const root = document.documentElement;
@@ -121,6 +121,15 @@ if (failures === 2) {
     banner.setAttribute("role", "alert");
     banner.innerHTML = '<span class="g-ms g-md gi-wifi_off"></span><span><span class="g-strong">CONNECTION_LOST //</span> Live updates paused. Reconnecting…</span>';
     document.body.prepend(banner);
+    // The page itself stops refreshing now, so look here until the server answers and let the page check again.
+    const retry = window.setInterval(() => {
+        fetch("/favicon.ico?ping=" + Date.now(), { method: "HEAD", cache: "no-store" }).then(answer => {
+            if (answer.status < 500 && root.classList.contains("gp-offline")) {
+                window.clearInterval(retry);
+                window.dispatchEvent(new CustomEvent("gp-online"));
+            }
+        }, () => undefined);
+    }, 3000);
     return "LOST";
 }
 if (online && root.classList.contains("gp-offline")) {
@@ -128,7 +137,7 @@ if (online && root.classList.contains("gp-offline")) {
     document.querySelectorAll(".g-conn-banner").forEach(b => b.remove());
     return "BACK";
 }
-return "";
+return online ? "" : "FAILED";
 $$;
 
 /** Compares the visit with what this browser remembers: RESET when the demo data was reset meanwhile, LOST when a new session replaced one that had a cart, otherwise an empty text. */
@@ -233,11 +242,9 @@ update();
 return true;
 $$;
 
-/** Decoration of the error pages: requested path, code rain, latency and uptime; nothing of it is a real measurement or a real trace. */
+/** Decoration of the error pages: code rain, latency and uptime; nothing of it is a real measurement or a real trace. */
 CREATE OR MODIFY JAVASCRIPT ACTION Storefront."ErrorPage_Decorate" FOLDER 'Browser' () RETURNS Boolean PLATFORM Web
 AS $$
-const path = (window.location.pathname + window.location.search).slice(0, 60);
-document.querySelectorAll(".gp-path").forEach(el => { el.textContent = JSON.stringify(path); });
 const now = new Date();
 const start = new Date(now);
 start.setHours(4, 0, 0, 0);
