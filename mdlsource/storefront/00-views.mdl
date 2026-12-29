@@ -52,6 +52,25 @@ CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."ItemView" (
 
 CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."ErrorView" ( "IncidentCode": String(30), "TrackHref": String(60) );
 
+/** The configurator: the choices, and everything the page shows about them as text. */
+CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."ConfView" (
+  "IsFound": Boolean DEFAULT false, "IsEditing": Boolean DEFAULT false, "LineNo": Integer DEFAULT 0, "IsOrderable": Boolean DEFAULT false, "IsCrustFixed": Boolean DEFAULT false,
+  "ProductCode": String(10), "Size": Enumeration(Catalog."ItemSize"), "CrustCode": String(10), "SauceCode": String(10), "CheeseCode": String(10),
+  "ExtraCodes": String(200), "RemovedCodes": String(200), "Quantity": Integer DEFAULT 1,
+  "ModuleKey": String(60), "ProductName": String(80), "RealName": String(80), "Description": String(1000), "VersionTag": String(20), "ImageFile": String(80), "AltText": String(200),
+  "IsVegetarian": Boolean DEFAULT false, "IsVegan": Boolean DEFAULT false, "IsClassic": Boolean DEFAULT false, "IsBestSeller": Boolean DEFAULT false, "IsNewRelease": Boolean DEFAULT false, "IsChefPick": Boolean DEFAULT false,
+  "Spice": Enumeration(Catalog."SpiceLevel"),
+  "SmallLabel": String(40), "MediumLabel": String(40), "LargeLabel": String(40), "HasSmall": Boolean DEFAULT false, "HasLarge": Boolean DEFAULT false,
+  "NoticeText": String(200), "MaxExtras": Integer DEFAULT 0, "IsFull": Boolean DEFAULT false, "CounterLabel": String(40), "ExtraPriceLabel": String(100),
+  "AllergenText": String(400), "UnitPriceLabel": String(20), "LineTotalLabel": String(20), "ManifestHtml": String(8000), "IsManifestOpen": Boolean DEFAULT false
+);
+
+/** One choice of the configurator: an option, a recipe ingredient or an extra. */
+CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."ConfChoice" (
+  "Code": String(40), "ChoiceGroup": String(10), "Title": String(80), "SubText": String(160), "Hint": String(200), "PriceLabel": String(20), "KindLabel": String(20),
+  "IsSelected": Boolean DEFAULT false, "IsDisabled": Boolean DEFAULT false, "IsFixed": Boolean DEFAULT false, "IsSoldOut": Boolean DEFAULT false, "IsRemoved": Boolean DEFAULT false
+);
+
 GRANT READ *, WRITE ("SearchText") ON ENTITY Storefront."ShellView" TO Storefront."Guest";
 GRANT READ * ON ENTITY Storefront."HomeView" TO Storefront."Guest";
 GRANT READ * ON ENTITY Storefront."Notice" TO Storefront."Guest";
@@ -60,3 +79,5 @@ GRANT READ *, WRITE ("SearchText") ON ENTITY Storefront."MenuView" TO Storefront
 GRANT READ * ON ENTITY Storefront."DebugRow" TO Storefront."Guest";
 GRANT READ *, WRITE ("Quantity") ON ENTITY Storefront."ItemView" TO Storefront."Guest";
 GRANT READ * ON ENTITY Storefront."ErrorView" TO Storefront."Guest";
+GRANT READ *, WRITE ("IsManifestOpen") ON ENTITY Storefront."ConfView" TO Storefront."Guest";
+GRANT READ * ON ENTITY Storefront."ConfChoice" TO Storefront."Guest";

@@ -1,0 +1,257 @@
+mdl 1;
+-- Pizza configurator (EP-03). The choices travel in ConfView; every action checks them again and calculates on the server.
+
+/** Opens a module with its default configuration, or a cart line for editing (LineNo > 0). Unknown, draft and archived modules are not found. */
+CREATE OR MODIFY MICROFLOW Storefront."Conf_Get" ($ModuleKey: String, $LineNo: Integer) RETURNS Storefront."ConfView" AS $View FOLDER 'Configurator'
+BEGIN
+  $View = CREATE Storefront."ConfView" ("IsFound" = false);
+  RETRIEVE $Product FROM Catalog."Product" WHERE ModuleKey = $ModuleKey and Status = 'PUBLISHED' and Category = 'PIZZAS' FIRST;
+  IF $Product = empty THEN
+    RETURN $View;
+  END IF;
+  $Build = CALL MICROFLOW Catalog."Build_CreateDefault" (Product = $Product);
+  IF $LineNo > 0 THEN
+    $Session = CALL MICROFLOW Ordering."Session_Get" ();
+    RETRIEVE $Line FROM Ordering."CartLine" WHERE Ordering.CartLine_GuestSession = $Session and LineNo = $LineNo and ProductCode = $Product/Code FIRST;
+    IF $Line = empty THEN
+      RETURN $View;
+    END IF;
+    CHANGE $Build ("Size" = $Line/Size, "CrustCode" = $Line/CrustCode, "SauceCode" = $Line/SauceCode, "CheeseCode" = $Line/CheeseCode,
+      "ExtraCodes" = $Line/ExtraCodes, "RemovedCodes" = $Line/RemovedCodes, "Quantity" = $Line/Quantity);
+    CHANGE $View ("IsEditing" = true, "LineNo" = $LineNo);
+  END IF;
+  $SmallPrice = CALL MICROFLOW Catalog."Money_Format" (Amount = if $Product/PriceSmall = empty then 0 else $Product/PriceSmall);
+  $MediumPrice = CALL MICROFLOW Catalog."Money_Format" (Amount = $Product/PriceMedium);
+  $LargePrice = CALL MICROFLOW Catalog."Money_Format" (Amount = if $Product/PriceLarge = empty then 0 else $Product/PriceLarge);
+  CHANGE $View ("IsFound" = true, "ProductCode" = $Product/Code, "ModuleKey" = $Product/ModuleKey, "ProductName" = $Product/Name, "RealName" = $Product/RealName, "Description" = $Product/Description,
+    "VersionTag" = $Product/VersionTag, "ImageFile" = $Product/ImageFile, "AltText" = $Product/AltText, "IsOrderable" = $Product/IsOrderable, "IsCrustFixed" = not($Product/CrustSelectable),
+    "IsClassic" = $Product/IsClassic, "IsBestSeller" = $Product/IsBestSeller, "IsNewRelease" = $Product/IsNewRelease, "IsChefPick" = $Product/IsChefPick, "Spice" = $Product/Spice,
+    "HasSmall" = $Product/PriceSmall != empty, "HasLarge" = $Product/PriceLarge != empty, "SmallLabel" = '10" · 6 slices · ' + $SmallPrice,
+    "MediumLabel" = '12" · ' + (if $Product/PriceSmall = empty then '1 piece' else '8 slices') + ' · ' + $MediumPrice, "LargeLabel" = '14" · 8 slices · ' + $LargePrice);
+  CALL MICROFLOW Storefront."Conf_Fill" (View = $View, Build = $Build);
+  RETURN $View;
+END;
+
+/** The choices as a build with fresh prices, allergens and diet flags. */
+CREATE OR MODIFY MICROFLOW Storefront."Conf_ToBuild" ($View: Storefront."ConfView") RETURNS Catalog."Build" AS $Build FOLDER 'Configurator'
+BEGIN
+  $Build = CREATE Catalog."Build" ("ProductCode" = $View/ProductCode, "Size" = $View/Size, "CrustCode" = $View/CrustCode, "SauceCode" = $View/SauceCode, "CheeseCode" = $View/CheeseCode,
+    "ExtraCodes" = $View/ExtraCodes, "RemovedCodes" = $View/RemovedCodes, "Quantity" = $View/Quantity);
+  CALL MICROFLOW Catalog."Build_Recalculate" (Build = $Build);
+  RETURN $Build;
+END;
+
+/** Calculates the build and copies choices and results to the view. */
+CREATE OR MODIFY MICROFLOW Storefront."Conf_Fill" ($View: Storefront."ConfView", $Build: Catalog."Build") FOLDER 'Configurator'
+BEGIN
+  CALL MICROFLOW Catalog."Build_Recalculate" (Build = $Build);
+  $UnitPrice = CALL MICROFLOW Catalog."Money_Format" (Amount = $Build/UnitPrice);
+  $LineTotal = CALL MICROFLOW Catalog."Money_Format" (Amount = $Build/LineTotal);
+  $Manifest = CALL MICROFLOW Storefront."Conf_WriteManifest" (Build = $Build);
+  RETRIEVE $Extras FROM Catalog."OptionView" WHERE OptionGroup = 'EXTRA' SORT BY PriceMedium ASC;
+  $Standard = HEAD $Extras;
+  $Premium = FIND $Extras WHERE $currentObject/PriceMedium > $Standard/PriceMedium;
+  $StandardLabel = CALL MICROFLOW Catalog."Money_Format" (Amount = if $Build/Size = Catalog.ItemSize.SMALL then $Standard/PriceSmall else if $Build/Size = Catalog.ItemSize.LARGE then $Standard/PriceLarge else $Standard/PriceMedium);
+  $PremiumLabel = CALL MICROFLOW Catalog."Money_Format" (Amount = if $Build/Size = Catalog.ItemSize.SMALL then $Premium/PriceSmall else if $Build/Size = Catalog.ItemSize.LARGE then $Premium/PriceLarge else $Premium/PriceMedium);
+  CHANGE $View ("Size" = $Build/Size, "CrustCode" = $Build/CrustCode, "SauceCode" = $Build/SauceCode, "CheeseCode" = $Build/CheeseCode, "ExtraCodes" = $Build/ExtraCodes,
+    "RemovedCodes" = $Build/RemovedCodes, "Quantity" = $Build/Quantity, "IsVegetarian" = $Build/IsVegetarian, "IsVegan" = $Build/IsVegan, "AllergenText" = $Build/AllergenText,
+    "UnitPriceLabel" = $UnitPrice, "LineTotalLabel" = $LineTotal, "ManifestHtml" = $Manifest, "MaxExtras" = $Build/MaxExtras, "IsFull" = $Build/ExtraCount >= $Build/MaxExtras,
+    "CounterLabel" = toString($Build/ExtraCount) + '/' + toString($Build/MaxExtras) + ' dependencies',
+    "ExtraPriceLabel" = 'Standard ' + $StandardLabel + ' · Premium ' + $PremiumLabel + ' for ' + getCaption($Build/Size));
+END;
+
+/** manifest.json with syntax colours; keys and order of BR-CONF-14. */
+CREATE OR MODIFY MICROFLOW Storefront."Conf_WriteManifest" ($Build: Catalog."Build") RETURNS String AS $Html FOLDER 'Configurator'
+BEGIN
+  RETRIEVE $Options FROM Catalog."OptionView" SORT BY Code ASC;
+  RETRIEVE $Allergens FROM Catalog."Allergen" SORT BY SortOrder ASC;
+  $Crust = FIND $Options WHERE $currentObject/Code = $Build/CrustCode;
+  $Sauce = FIND $Options WHERE $currentObject/Code = $Build/SauceCode;
+  $Cheese = FIND $Options WHERE $currentObject/Code = $Build/CheeseCode;
+  DECLARE $Separator String = '<span class="g-p">, </span>';
+  $Extras = REDUCE $Options FROM '' AS String USING $currentResult + (if contains($Build/ExtraCodes, ',' + $currentObject/Code + ',') then (if $currentResult = '' then '' else $Separator) + '<span class="g-s">"' + $currentObject/OptionKey + '"</span>' else '');
+  $Present = REDUCE $Allergens FROM '' AS String USING $currentResult + (if contains($Build/AllergenCodes, ',' + $currentObject/Code + ',') then (if $currentResult = '' then '' else $Separator) + '<span class="g-s">"' + $currentObject/Code + '"</span>' else '');
+  DECLARE $Removed String = if length($Build/RemovedCodes) <= 1 then '' else '<span class="g-s">"' + replaceAll(substring($Build/RemovedCodes, 1, length($Build/RemovedCodes) - 2), ',', '"</span><span class="g-p">, </span><span class="g-s">"') + '"</span>';
+  DECLARE $Key String = '<span class="g-p">,</span>
+  <span class="g-f">"';
+  DECLARE $Colon String = '"</span><span class="g-p">:</span> ';
+  DECLARE $Text String = $Colon + '<span class="g-s">"';
+  DECLARE $List String = $Colon + '<span class="g-p">[</span>';
+  DECLARE $End String = '"</span>';
+  RETURN '<span class="g-p">{</span>
+  <span class="g-f">"module' + $Text + $Build/ModuleKey + $End + $Key + 'version' + $Text + $Build/VersionTag + $End + $Key + 'size' + $Text + getKey($Build/Size) + $End
+    + $Key + 'core_kernel' + $Text + $Crust/OptionKey + $End + $Key + 'base_layer' + $Text + $Sauce/OptionKey + $End + $Key + 'cheese_driver' + $Text + $Cheese/OptionKey + $End
+    + $Key + 'dependencies' + $List + $Extras + '<span class="g-p">]</span>' + $Key + 'unlinked' + $List + $Removed + '<span class="g-p">]</span>'
+    + $Key + 'instances' + $Colon + '<span class="g-n">' + toString($Build/Quantity) + '</span>' + $Key + 'unit_price' + $Colon + '<span class="g-n">' + formatDecimal($Build/UnitPrice, '0.00', 'en_US') + '</span>'
+    + $Key + 'allergens' + $List + $Present + '<span class="g-p">]</span>' + $Key + 'vegetarian' + $Colon + '<span class="g-b">' + toString($Build/IsVegetarian) + '</span>'
+    + $Key + 'vegan' + $Colon + '<span class="g-b">' + toString($Build/IsVegan) + '</span>
+<span class="g-p">}</span>';
+END;
+
+/** Crusts, sauces, cheeses or extras with their price for the chosen size and the reason when one cannot be chosen. */
+CREATE OR MODIFY MICROFLOW Storefront."Conf_ListOptions" ($View: Storefront."ConfView", $Group: String) RETURNS LIST OF Storefront."ConfChoice" AS $Choices FOLDER 'Configurator'
+BEGIN
+  $Choices = CREATE LIST OF Storefront."ConfChoice";
+  RETRIEVE $All FROM Catalog."OptionView" WHERE IsActive = true SORT BY Code ASC;
+  RETRIEVE $Product FROM Catalog."Product" WHERE Code = $View/ProductCode FIRST;
+  $Options = FILTER $All WHERE getKey($currentObject/OptionGroup) = $Group;
+  DECLARE $IsExtra Boolean = $Group = 'EXTRA';
+  DECLARE $ChosenCodes String = ',' + $View/CrustCode + ',' + $View/SauceCode + ',' + $View/CheeseCode + $View/ExtraCodes;
+  DECLARE $DefaultCodes String = ',' + $Product/DefaultCrustCode + ',' + $Product/DefaultSauceCode + ',' + $Product/DefaultCheeseCode + ',';
+  LOOP $Option IN $Options BEGIN
+    DECLARE $IsChosen Boolean = contains($ChosenCodes, ',' + $Option/Code + ',');
+    DECLARE $IsDefault Boolean = contains($DefaultCodes, ',' + $Option/Code + ',');
+    DECLARE $Fits Boolean = if $View/Size = Catalog.ItemSize.SMALL then $Option/AllowsSmall else if $View/Size = Catalog.ItemSize.LARGE then $Option/AllowsLarge else $Option/AllowsMedium;
+    DECLARE $InStock Boolean = $Option/IngredientCode = empty or $Option/IsInStock = true;
+    DECLARE $Price Decimal = if $IsDefault then 0 else if $View/Size = Catalog.ItemSize.SMALL then $Option/PriceSmall else if $View/Size = Catalog.ItemSize.LARGE then $Option/PriceLarge else $Option/PriceMedium;
+    $PriceText = CALL MICROFLOW Catalog."Money_Format" (Amount = $Price);
+    DECLARE $PriceLabel String = (if $Price > 0 then '+' else '') + $PriceText;
+    DECLARE $SizeHint String = if $Option/AllowsMedium then 'Medium & Large only' else '10" only';
+    $Choice = CREATE Storefront."ConfChoice" ("Code" = $Option/Code, "ChoiceGroup" = $Group, "Title" = if $IsExtra then $Option/OptionKey else $Option/Name, "PriceLabel" = $PriceLabel,
+      "SubText" = if $IsExtra then $Option/Name + ' · ' + (if $InStock then $Option/VersionTag else 'SOLD_OUT')
+        else $Option/OptionKey + ' · ' + (if not($InStock) then 'SOLD_OUT' else if not($Fits) then $SizeHint else $PriceLabel + (if $IsDefault then ' · default' else '')),
+      "Hint" = if not($InStock) then $Option/Name + ' is unavailable today' else if not($Fits) then $Option/Name + ' is available for ' + (if $Option/AllowsMedium then 'Medium and Large' else 'Small 10"') + ' only'
+        else if $Option/Description = empty or $Option/Description = '' then $Option/Name else $Option/Description,
+      "IsSelected" = $IsChosen, "IsSoldOut" = not($InStock), "IsDisabled" = not($View/IsOrderable) or not($Fits) or not($InStock) and not($IsChosen) or ($IsExtra and $View/IsFull and not($IsChosen)));
+    ADD $Choice TO $Choices;
+  END LOOP;
+  RETURN $Choices;
+END;
+
+/** The default recipe: signature ingredients are fixed, the others can be unlinked (US-046, US-051). */
+CREATE OR MODIFY MICROFLOW Storefront."Conf_ListRecipe" ($View: Storefront."ConfView") RETURNS LIST OF Storefront."ConfChoice" AS $Choices FOLDER 'Configurator'
+BEGIN
+  $Choices = CREATE LIST OF Storefront."ConfChoice";
+  RETRIEVE $Recipe FROM Catalog."RecipeView" WHERE ProductCode = $View/ProductCode SORT BY ItemPosition ASC;
+  LOOP $Item IN $Recipe BEGIN
+    $Choice = CREATE Storefront."ConfChoice" ("Code" = $Item/IngredientCode, "ChoiceGroup" = 'RECIPE', "Title" = $Item/Name, "KindLabel" = if $Item/IsFinish then 'finish' else 'topping', "IsFixed" = not($Item/IsRemovable), "IsSoldOut" = $Item/IsRemovable and not($Item/IsInStock),
+      "IsRemoved" = contains($View/RemovedCodes, ',' + $Item/IngredientCode + ','), "IsDisabled" = not($View/IsOrderable));
+    ADD $Choice TO $Choices;
+  END LOOP;
+  RETURN $Choices;
+END;
+
+CREATE OR MODIFY MICROFLOW Storefront."Conf_ListPrices" ($View: Storefront."ConfView") RETURNS LIST OF Catalog."PriceRow" AS $Rows FOLDER 'Configurator'
+BEGIN
+  $Build = CALL MICROFLOW Storefront."Conf_ToBuild" (View = $View);
+  $Rows = CALL MICROFLOW Catalog."Build_ListPriceRows" (Build = $Build);
+  $BasePrice = CALL MICROFLOW Catalog."Money_Format" (Amount = $Build/BasePrice);
+  $BaseRow = CREATE Catalog."PriceRow" ("Position" = 0, "Label" = $View/ProductName + ' ' + getCaption($View/Size), "AmountLabel" = $BasePrice);
+  ADD $BaseRow TO $Rows;
+  $Removed = FILTER $Rows WHERE $currentObject/Kind = 'REMOVED';
+  LOOP $Row IN $Removed BEGIN
+    CHANGE $Row ("Label" = $Row/Label + ' removed');
+  END LOOP;
+  $Sorted = SORT $Rows BY "Position" ASC;
+  RETURN $Sorted;
+END;
+
+/** Chooses a size; a crust that does not come in it goes back to Neapolitan Core with a notice (US-042). */
+CREATE OR MODIFY MICROFLOW Storefront."Conf_SelectSize" ($View: Storefront."ConfView", $SizeName: String) FOLDER 'Configurator'
+BEGIN
+  DECLARE $Size Enumeration(Catalog."ItemSize") = if $SizeName = 'SMALL' and $View/HasSmall then Catalog.ItemSize.SMALL else if $SizeName = 'LARGE' and $View/HasLarge then Catalog.ItemSize.LARGE else Catalog.ItemSize.MEDIUM;
+  RETRIEVE $Crust FROM Catalog."OptionView" WHERE Code = $View/CrustCode FIRST;
+  RETRIEVE $Product FROM Catalog."Product" WHERE Code = $View/ProductCode FIRST;
+  DECLARE $Fits Boolean = if $Size = Catalog.ItemSize.SMALL then $Crust/AllowsSmall else if $Size = Catalog.ItemSize.LARGE then $Crust/AllowsLarge else $Crust/AllowsMedium;
+  CHANGE $View ("Size" = $Size, "CrustCode" = if $Fits then $View/CrustCode else $Product/DefaultCrustCode,
+    "NoticeText" = if $Fits then '' else 'core_kernel reset to neapolitan_core: ' + $Crust/Name + ' is only available for ' + (if $Crust/AllowsMedium then 'Medium and Large' else 'Small 10"') + '.');
+  CALL MICROFLOW Storefront."Conf_Refresh" (View = $View);
+END;
+
+/** Chooses a crust, sauce or cheese, or switches an extra on or off. What the current state does not allow is ignored. */
+CREATE OR MODIFY MICROFLOW Storefront."Conf_Choose" ($View: Storefront."ConfView", $Choice: Storefront."ConfChoice") FOLDER 'Configurator'
+BEGIN
+  $Choices = CALL MICROFLOW Storefront."Conf_ListOptions" (View = $View, Group = $Choice/ChoiceGroup);
+  $Allowed = FIND $Choices WHERE $currentObject/Code = $Choice/Code and not($currentObject/IsDisabled);
+  IF $Allowed = empty or ($Choice/ChoiceGroup = 'CRUST' and $View/IsCrustFixed) THEN
+    RETURN;
+  END IF;
+  DECLARE $Code String = $Allowed/Code;
+  DECLARE $Group String = $Allowed/ChoiceGroup;
+  CHANGE $View ("NoticeText" = '', "CrustCode" = if $Group = 'CRUST' then $Code else $View/CrustCode, "SauceCode" = if $Group = 'SAUCE' then $Code else $View/SauceCode,
+    "CheeseCode" = if $Group = 'CHEESE' then $Code else $View/CheeseCode,
+    "ExtraCodes" = if $Group != 'EXTRA' then $View/ExtraCodes else if $Allowed/IsSelected then replaceAll($View/ExtraCodes, ',' + $Code + ',', ',') else $View/ExtraCodes + $Code + ',');
+  CALL MICROFLOW Storefront."Conf_Refresh" (View = $View);
+END;
+
+/** Unlinks a removable ingredient of the recipe or links it again. */
+CREATE OR MODIFY MICROFLOW Storefront."Conf_ToggleIngredient" ($View: Storefront."ConfView", $Choice: Storefront."ConfChoice") FOLDER 'Configurator'
+BEGIN
+  RETRIEVE $Item FROM Catalog."RecipeView" WHERE ProductCode = $View/ProductCode and IngredientCode = $Choice/Code and IsRemovable = true and IsInStock = true FIRST;
+  IF $Item != empty THEN
+    CHANGE $View ("NoticeText" = '', "RemovedCodes" = if contains($View/RemovedCodes, ',' + $Item/IngredientCode + ',') then replaceAll($View/RemovedCodes, ',' + $Item/IngredientCode + ',', ',')
+      else $View/RemovedCodes + $Item/IngredientCode + ',');
+    CALL MICROFLOW Storefront."Conf_Refresh" (View = $View);
+  END IF;
+END;
+
+CREATE OR MODIFY MICROFLOW Storefront."Conf_ChangeQuantity" ($View: Storefront."ConfView", $Step: Integer) FOLDER 'Configurator'
+BEGIN
+  CHANGE $View ("Quantity" = max(1, min(@Catalog.MaxQuantityPerLine, $View/Quantity + $Step)));
+  CALL MICROFLOW Storefront."Conf_Refresh" (View = $View);
+END;
+
+CREATE OR MODIFY MICROFLOW Storefront."Conf_Refresh" ($View: Storefront."ConfView") FOLDER 'Configurator'
+BEGIN
+  $Build = CALL MICROFLOW Storefront."Conf_ToBuild" (View = $View);
+  CALL MICROFLOW Storefront."Conf_Fill" (View = $View, Build = $Build);
+  CHANGE $View REFRESH;
+END;
+
+/** Adds the pizza to the cart or writes it back to the edited line. */
+CREATE OR MODIFY MICROFLOW Storefront."Conf_Commit" ($View: Storefront."ConfView") RETURNS Storefront."Notice" AS $Notice FOLDER 'Configurator'
+BEGIN
+  $Notice = CREATE Storefront."Notice" ("Tone" = 'ERROR', "Message" = 'This module is not available today.');
+  $Session = CALL MICROFLOW Ordering."Session_Get" ();
+  $Build = CALL MICROFLOW Storefront."Conf_ToBuild" (View = $View);
+  RETRIEVE $Line FROM Ordering."CartLine" WHERE Ordering.CartLine_GuestSession = $Session and LineNo = $View/LineNo FIRST;
+  $Result = CALL MICROFLOW Ordering."Cart_AddBuild" (Session = $Session, Build = $Build, EditedLine = $Line);
+  CALL MICROFLOW Storefront."Notice_FillFromCart" (Notice = $Notice, Result = $Result, Name = $Build/ProductName + ' (' + getCaption($Build/Size) + ')', Missing = '');
+  RETURN $Notice;
+END;
+
+/** Leaves for the not-found page when the module or the cart line does not exist. */
+CREATE OR MODIFY NANOFLOW Storefront."Conf_Load" ($View: Storefront."ConfView") FOLDER 'Configurator'
+BEGIN
+  IF not($View/IsFound) THEN
+    SHOW PAGE Storefront.NotFound;
+  END IF;
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Conf_ToggleManifest" ($View: Storefront."ConfView") FOLDER 'Configurator'
+BEGIN
+  CHANGE $View ("IsManifestOpen" = not($View/IsManifestOpen)) REFRESH;
+END;
+
+/** Build & Deploy: back to the page the visitor came from, with a notification. */
+CREATE OR MODIFY NANOFLOW Storefront."Conf_Deploy" ($View: Storefront."ConfView") FOLDER 'Configurator'
+BEGIN
+  $Notice = CALL MICROFLOW Storefront."Conf_Commit" (View = $View);
+  CALL NANOFLOW Storefront."Notice_Show" (Notice = $Notice);
+  IF $Notice/IsDone THEN
+    CALL NANOFLOW Storefront."Conf_Leave" ();
+  END IF;
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Conf_Leave" () FOLDER 'Configurator'
+BEGIN
+  $HasPrevious = CALL JAVASCRIPT ACTION Storefront."Page_Back" ();
+  IF not($HasPrevious) THEN
+    SHOW PAGE Storefront.Menu (Category = 'pizzas');
+  END IF;
+END;
+
+-- Access of the visitor: exactly the flows that pages and nanoflows call (maintained by tools/ui2mdl.py).
+GRANT EXECUTE ON MICROFLOW Storefront.Conf_Get TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Conf_ListOptions TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Conf_ListRecipe TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Conf_ListPrices TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Conf_SelectSize TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Conf_Choose TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Conf_ToggleIngredient TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Conf_ChangeQuantity TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Conf_Commit TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Conf_Load TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Conf_ToggleManifest TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Conf_Deploy TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Conf_Leave TO Storefront."Guest";

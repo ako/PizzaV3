@@ -92,7 +92,7 @@ CREATE OR MODIFY PERSISTENT ENTITY Catalog."Product" (
   "SnippetLabel": String(1000)
 ) INDEX ("Category", "SortOrder");
 /** One ingredient of a pizza's default recipe. */
-CREATE OR MODIFY PERSISTENT ENTITY Catalog."RecipeItem" ( "Position": Integer DEFAULT 0, "IsRemovable": Boolean DEFAULT false );
+CREATE OR MODIFY PERSISTENT ENTITY Catalog."RecipeItem" ( "Position": Integer DEFAULT 0, "IsRemovable": Boolean DEFAULT false, "IsFinish": Boolean DEFAULT false );
 CREATE OR MODIFY PERSISTENT ENTITY Catalog."Coupon" (
   "Code": String(30) NOT NULL UNIQUE,
   "Description": String(200),
@@ -117,10 +117,10 @@ CREATE OR MODIFY ASSOCIATION Catalog."RecipeItem_Product" FROM Catalog."RecipeIt
 
 /** Recipe lines with their ingredient facts, one flat row each. */
 CREATE OR MODIFY VIEW ENTITY Catalog."RecipeView" (
-  "ProductCode": String(10), "ItemPosition": Integer, "IsRemovable": Boolean, "IngredientCode": String(40), "Name": String(80),
+  "ProductCode": String(10), "ItemPosition": Integer, "IsRemovable": Boolean, "IsFinish": Boolean, "IngredientCode": String(40), "Name": String(80),
   "AllergenCodes": String(200), "IsVegetarian": Boolean, "IsVegan": Boolean, "IsInStock": Boolean
 ) AS (
-  select p.Code as ProductCode, r.Position as ItemPosition, r.IsRemovable as IsRemovable, i.Code as IngredientCode, i.Name as Name,
+  select p.Code as ProductCode, r.Position as ItemPosition, r.IsRemovable as IsRemovable, r.IsFinish as IsFinish, i.Code as IngredientCode, i.Name as Name,
          i.AllergenCodes as AllergenCodes, i.IsVegetarian as IsVegetarian, i.IsVegan as IsVegan, i.IsInStock as IsInStock
   from Catalog.RecipeItem as r
   join r/Catalog.RecipeItem_Product/Catalog.Product as p

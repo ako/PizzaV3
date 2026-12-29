@@ -93,7 +93,7 @@
   .g-xopt .g-nm { font-weight: 700; font-size: 13px; } .g-xopt .g-vt { font-size: 11px; color: var(--text-muted); }
   .g-xopt .g-pr { margin-left: auto; font-size: 12px; color: var(--success-text); white-space: nowrap; }
   .g-ing { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--border-subtle); }
-  .g-ing:last-child { border-bottom: 0; }
+  
   .g-ing.g-removed .g-nm { text-decoration: line-through; color: var(--text-disabled); }
   .g-ctabar { margin-top: 32px; }
   @media (max-width: 1023px) { .g-conf { grid-template-columns: 1fr; } .g-conf-left { position: static; } .g-conf-left .g-img-frame { max-width: 360px; } }

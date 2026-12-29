@@ -284,3 +284,14 @@ if (failed && failed.startsWith("/") && !failed.startsWith("//")) {
 }
 return true;
 $$;
+
+/** Goes back to the previous page of the shop; false when the visitor opened this page directly. */
+CREATE OR MODIFY JAVASCRIPT ACTION Storefront."Page_Back" FOLDER 'Browser' () RETURNS Boolean PLATFORM Web
+AS $$
+const index = window.history.state && window.history.state.idx;
+if (typeof index === "number" && index > 0) {
+    window.history.back();
+    return true;
+}
+return false;
+$$;
