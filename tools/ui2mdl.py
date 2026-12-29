@@ -186,7 +186,7 @@ class Generator:
             return
         text_only = len(el) == 0 and self.clean(el.text) != ""
         if tag in INLINE:
-            extra = "" if tag == "span" else "g-" + tag
+            extra = {"span": "", "code": "g-code-inline"}.get(tag, "g-" + tag)
             if text_only or len(el) == 0 and tag != "span":
                 self.text(self.clean(el.text) or " ", self.common(el, extra), el)
             else:

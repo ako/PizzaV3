@@ -1,5 +1,4 @@
 <ui>
-<page name="Cart" title="Cart — Git Pizza MxDev" layout="Storefront.Popup_Layout" folder="Cart"><div class="page"><h1>Menu</h1></div></page>
 <page name="Checkout" title="Checkout — Git Pizza MxDev" url="checkout" layout="Storefront.Shop_Layout" folder="Checkout"><div class="page"><h1>Menu</h1></div></page>
 <page name="Tracking" title="Track order — Git Pizza MxDev" url="track/{OrderLabel}" params="$OrderLabel: String" layout="Storefront.Shop_Layout" folder="Tracking"><div class="page"><h1>Menu</h1></div></page>
 <page name="Track_Lookup" title="Find order — Git Pizza MxDev" url="track" layout="Storefront.Shop_Layout" folder="Tracking"><div class="page"><h1>Menu</h1></div></page>

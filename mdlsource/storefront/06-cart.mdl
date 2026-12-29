@@ -1,0 +1,194 @@
+mdl 1;
+-- Cart drawer MANIFEST.LOCK (EP-04).
+
+CREATE OR MODIFY MICROFLOW Storefront."Cart_Get" () RETURNS Storefront."CartView" AS $View FOLDER 'Cart'
+BEGIN
+  $View = CREATE Storefront."CartView" ();
+  $Session = CALL MICROFLOW Ordering."Session_Get" ();
+  CALL MICROFLOW Ordering."Cart_Refresh" (Session = $Session);
+  CALL MICROFLOW Storefront."Cart_Fill" (View = $View, Session = $Session);
+  RETURN $View;
+END;
+
+/** Totals, coupon state, hints and what blocks the checkout. */
+CREATE OR MODIFY MICROFLOW Storefront."Cart_Fill" ($View: Storefront."CartView", $Session: Ordering."GuestSession") FOLDER 'Cart'
+BEGIN
+  $Totals = CALL MICROFLOW Ordering."Cart_CalculateTotals" (Session = $Session, TipPercent = 0);
+  $Subtotal = CALL MICROFLOW Catalog."Money_Format" (Amount = $Totals/Subtotal);
+  $Discount = CALL MICROFLOW Catalog."Money_Format" (Amount = 0 - $Totals/Discount);
+  $Total = CALL MICROFLOW Catalog."Money_Format" (Amount = $Totals/Subtotal - $Totals/Discount);
+  DECLARE $IsBelow Boolean = $Totals/MissingForMinimum > 0;
+  $Missing = CALL MICROFLOW Catalog."Money_Format" (Amount = if $IsBelow then $Totals/MissingForMinimum else $Totals/MissingForFree);
+  $Limit = CALL MICROFLOW Catalog."Money_Format" (Amount = if $IsBelow then @Ordering.DeliveryMinimum else @Ordering.FreeDeliveryFrom);
+  DECLARE $HasCoupon Boolean = $Session/CouponCode != empty and $Session/CouponCode != '';
+  DECLARE $IsApplied Boolean = $Totals/CouponState = Ordering.CouponState.APPLIED;
+  DECLARE $Problem String = if $Totals/HasUnavailable then 'Remove unavailable items from your manifest first.'
+    else if $Totals/IsDrinksOnly then 'Add at least one pizza, side or dessert. Drinks-only orders can''t be deployed.'
+    else if $Totals/ExcessItems > 0 then 'Max ' + toString(@Ordering.MaxItemsPerOrder) + ' items per order. Remove ' + toString($Totals/ExcessItems) + ' to continue.' else '';
+  DECLARE $IsFull Boolean = $Totals/ItemCount >= @Ordering.MaxItemsPerOrder;
+  CHANGE $View ("HasItems" = $Totals/ItemCount > 0, "ItemCount" = $Totals/ItemCount, "IsFull" = $IsFull,
+    "LimitText" = if $IsFull then 'A manifest can hold at most ' + toString(@Ordering.MaxItemsPerOrder) + ' items per order.' else '',
+    "CountLabel" = toString($Totals/ItemCount) + (if $Totals/ItemCount = 1 then ' DEPENDENCY' else ' DEPENDENCIES') + ' INSTALLED',
+    "SubtotalLabel" = $Subtotal, "HasDiscount" = $Totals/Discount > 0, "DiscountLabel" = $Discount, "TotalLabel" = $Total,
+    "HasCoupon" = $HasCoupon, "CouponCode" = $Session/CouponCode, "IsCouponApplied" = $IsApplied, "CouponMessage" = (if $IsApplied then '>> ' else '') + $Totals/CouponMessage,
+    "CouponBadge" = if $IsApplied then 'VALIDATED (' + (if $Totals/Discount > 0 then $Discount else $Session/CouponCode) + ')' else 'NOT_APPLIED',
+    "IsBelowMinimum" = $IsBelow, "IsDeliveryFree" = not($IsBelow) and $Totals/MissingForFree <= 0, "MissingLabel" = $Missing, "LimitLabel" = $Limit,
+    "ProblemText" = $Problem, "IsBlocked" = $Problem != '');
+END;
+
+CREATE OR MODIFY MICROFLOW Storefront."Cart_ListRows" ($View: Storefront."CartView") RETURNS LIST OF Storefront."CartRow" AS $Rows FOLDER 'Cart'
+BEGIN
+  $Rows = CREATE LIST OF Storefront."CartRow";
+  IF not($View/HasItems) THEN
+    RETURN $Rows;
+  END IF;
+  $Session = CALL MICROFLOW Ordering."Session_Get" ();
+  RETRIEVE $Lines FROM Ordering."CartLine" WHERE Ordering.CartLine_GuestSession = $Session SORT BY LineNo ASC;
+  RETRIEVE $Products FROM Catalog."Product" WHERE Status = 'PUBLISHED';
+  LOOP $Line IN $Lines BEGIN
+    $Product = FIND $Products WHERE $currentObject/Code = $Line/ProductCode;
+    $UnitPrice = CALL MICROFLOW Catalog."Money_Format" (Amount = $Line/UnitPrice);
+    $LineTotal = CALL MICROFLOW Catalog."Money_Format" (Amount = $Line/LineTotal);
+    DECLARE $IsPizza Boolean = $Line/Category = Catalog.MenuCategory.PIZZAS;
+    $Row = CREATE Storefront."CartRow" ("LineNo" = $Line/LineNo, "ProductName" = $Line/ProductName, "RealName" = $Line/RealName, "ModuleKey" = $Line/ModuleKey, "ImageFile" = $Line/ImageFile, "AltText" = $Line/AltText,
+      "PathLabel" = './' + toLowerCase(getKey($Line/Category)) + '/' + (if $Product = empty then $Line/ModuleKey else $Product/FileName),
+      "Modifiers" = $Line/Modifiers, "AllergenText" = $Line/AllergenText, "Quantity" = $Line/Quantity, "UnitPriceLabel" = $UnitPrice + '/unit', "LineTotalLabel" = $LineTotal, "IsAvailable" = $Line/IsAvailable,
+      "IsPizza" = $IsPizza, "CanEdit" = $IsPizza and $Product != empty and $Product/IsOrderable, "IsAtLimit" = $Line/Quantity >= @Catalog.MaxQuantityPerLine);
+    ADD $Row TO $Rows;
+  END LOOP;
+  RETURN $Rows;
+END;
+
+/** Recalculates the drawer after a change. */
+CREATE OR MODIFY MICROFLOW Storefront."Cart_Update" ($View: Storefront."CartView", $Session: Ordering."GuestSession") FOLDER 'Cart'
+BEGIN
+  CALL MICROFLOW Storefront."Cart_Fill" (View = $View, Session = $Session);
+  CHANGE $View REFRESH;
+END;
+
+CREATE OR MODIFY MICROFLOW Storefront."Cart_ChangeQuantity" ($View: Storefront."CartView", $LineNo: Integer, $Step: Integer) FOLDER 'Cart'
+BEGIN
+  $Session = CALL MICROFLOW Ordering."Session_Get" ();
+  $Changed = CALL MICROFLOW Ordering."CartLine_ChangeQuantity" (Session = $Session, LineNo = $LineNo, Step = if $Step > 0 then 1 else -1);
+  CALL MICROFLOW Storefront."Cart_Update" (View = $View, Session = $Session);
+END;
+
+CREATE OR MODIFY MICROFLOW Storefront."Cart_RemoveRow" ($View: Storefront."CartView", $LineNo: Integer) RETURNS String AS $Name FOLDER 'Cart'
+BEGIN
+  $Session = CALL MICROFLOW Ordering."Session_Get" ();
+  $Name = CALL MICROFLOW Ordering."CartLine_Remove" (Session = $Session, LineNo = $LineNo);
+  CALL MICROFLOW Storefront."Cart_Update" (View = $View, Session = $Session);
+  RETURN $Name;
+END;
+
+CREATE OR MODIFY MICROFLOW Storefront."Cart_Empty" ($View: Storefront."CartView") FOLDER 'Cart'
+BEGIN
+  $Session = CALL MICROFLOW Ordering."Session_Get" ();
+  CALL MICROFLOW Ordering."Cart_Clear" (Session = $Session);
+  CHANGE $View ("IsConfirming" = false, "CouponError" = '', "CouponInput" = '');
+  CALL MICROFLOW Storefront."Cart_Update" (View = $View, Session = $Session);
+END;
+
+/** coupon --apply: an unknown or expired code shows its message and never removes the current coupon. */
+CREATE OR MODIFY MICROFLOW Storefront."Cart_ApplyCode" ($View: Storefront."CartView") FOLDER 'Cart'
+BEGIN
+  $Session = CALL MICROFLOW Ordering."Session_Get" ();
+  DECLARE $Code String = toUpperCase(trim($View/CouponInput));
+  $Message = CALL MICROFLOW Ordering."Cart_ApplyCoupon" (Session = $Session, Code = $Code);
+  CHANGE $View ("CouponError" = $Message, "CouponInput" = if $Message = '' then '' else $Code);
+  CALL MICROFLOW Storefront."Cart_Update" (View = $View, Session = $Session);
+END;
+
+CREATE OR MODIFY MICROFLOW Storefront."Cart_RemoveCode" ($View: Storefront."CartView") RETURNS String AS $Code FOLDER 'Cart'
+BEGIN
+  $Session = CALL MICROFLOW Ordering."Session_Get" ();
+  DECLARE $Code String = $View/CouponCode;
+  CALL MICROFLOW Ordering."Cart_RemoveCoupon" (Session = $Session);
+  CHANGE $View ("CouponError" = '', "CouponInput" = '');
+  CALL MICROFLOW Storefront."Cart_Update" (View = $View, Session = $Session);
+  RETURN $Code;
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Cart_Step" ($View: Storefront."CartView", $LineNo: Integer, $Step: Integer) FOLDER 'Cart'
+BEGIN
+  CALL MICROFLOW Storefront."Cart_ChangeQuantity" (View = $View, LineNo = $LineNo, Step = $Step);
+  CALL JAVASCRIPT ACTION Storefront."Event_Send" (Name = 'gp-cart-changed');
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Cart_Remove" ($View: Storefront."CartView", $LineNo: Integer) FOLDER 'Cart'
+BEGIN
+  $Name = CALL MICROFLOW Storefront."Cart_RemoveRow" (View = $View, LineNo = $LineNo);
+  IF $Name != empty THEN
+    CALL JAVASCRIPT ACTION Storefront."Toast_Show" (Message = 'Removed ' + $Name + ' from MANIFEST.LOCK.', Tone = 'INFO', ActionLabel = '', ActionEvent = '');
+  END IF;
+  CALL JAVASCRIPT ACTION Storefront."Event_Send" (Name = 'gp-cart-changed');
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Cart_ToggleConfirm" ($View: Storefront."CartView") FOLDER 'Cart'
+BEGIN
+  CHANGE $View ("IsConfirming" = not($View/IsConfirming)) REFRESH;
+END;
+
+/** Escape: first closes the question, then the drawer. */
+CREATE OR MODIFY NANOFLOW Storefront."Cart_Dismiss" ($View: Storefront."CartView") FOLDER 'Cart'
+BEGIN
+  IF $View/IsConfirming THEN
+    CHANGE $View ("IsConfirming" = false) REFRESH;
+  ELSE
+    CLOSE PAGE;
+  END IF;
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Cart_ConfirmClear" ($View: Storefront."CartView") FOLDER 'Cart'
+BEGIN
+  CALL MICROFLOW Storefront."Cart_Empty" (View = $View);
+  CALL JAVASCRIPT ACTION Storefront."Toast_Show" (Message = 'MANIFEST.LOCK cleared.', Tone = 'INFO', ActionLabel = '', ActionEvent = '');
+  CALL JAVASCRIPT ACTION Storefront."Event_Send" (Name = 'gp-cart-changed');
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Cart_Apply" ($View: Storefront."CartView") FOLDER 'Cart'
+BEGIN
+  CALL MICROFLOW Storefront."Cart_ApplyCode" (View = $View);
+  CALL JAVASCRIPT ACTION Storefront."Event_Send" (Name = 'gp-cart-changed');
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Cart_DropCoupon" ($View: Storefront."CartView") FOLDER 'Cart'
+BEGIN
+  $Code = CALL MICROFLOW Storefront."Cart_RemoveCode" (View = $View);
+  CALL JAVASCRIPT ACTION Storefront."Toast_Show" (Message = 'Coupon ' + $Code + ' removed.', Tone = 'INFO', ActionLabel = '', ActionEvent = '');
+  CALL JAVASCRIPT ACTION Storefront."Event_Send" (Name = 'gp-cart-changed');
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Cart_Edit" ($Row: Storefront."CartRow") FOLDER 'Cart'
+BEGIN
+  SHOW PAGE Storefront.Configurator_Edit (ModuleKey = $Row/ModuleKey, LineNo = $Row/LineNo) WITH NumberOfPagesToClose = 1;
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Cart_OpenMenu" () FOLDER 'Cart'
+BEGIN
+  SHOW PAGE Storefront.Menu (Category = 'pizzas') WITH NumberOfPagesToClose = 1;
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Cart_Checkout" () FOLDER 'Cart'
+BEGIN
+  SHOW PAGE Storefront.Checkout WITH NumberOfPagesToClose = 1;
+END;
+
+-- Access of the visitor: exactly the flows that pages and nanoflows call (maintained by tools/ui2mdl.py).
+GRANT EXECUTE ON MICROFLOW Storefront.Cart_Get TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Cart_ListRows TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Cart_ChangeQuantity TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Cart_RemoveRow TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Cart_Empty TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Cart_ApplyCode TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Cart_RemoveCode TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Cart_Step TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Cart_Remove TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Cart_ToggleConfirm TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Cart_Dismiss TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Cart_ConfirmClear TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Cart_Apply TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Cart_DropCoupon TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Cart_Edit TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Cart_OpenMenu TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Cart_Checkout TO Storefront."Guest";

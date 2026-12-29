@@ -71,6 +71,21 @@ CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."ConfChoice" (
   "IsSelected": Boolean DEFAULT false, "IsDisabled": Boolean DEFAULT false, "IsFixed": Boolean DEFAULT false, "IsSoldOut": Boolean DEFAULT false, "IsRemoved": Boolean DEFAULT false
 );
 
+/** The cart drawer. */
+CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."CartView" (
+  "HasItems": Boolean DEFAULT false, "CountLabel": String(60), "ItemCount": Integer DEFAULT 0, "IsFull": Boolean DEFAULT false, "LimitText": String(120),
+  "CouponInput": String(30), "CouponError": String(200), "HasCoupon": Boolean DEFAULT false, "CouponCode": String(30), "IsCouponApplied": Boolean DEFAULT false, "CouponBadge": String(60), "CouponMessage": String(250),
+  "SubtotalLabel": String(20), "HasDiscount": Boolean DEFAULT false, "DiscountLabel": String(20), "TotalLabel": String(20),
+  "IsBelowMinimum": Boolean DEFAULT false, "IsDeliveryFree": Boolean DEFAULT false, "MissingLabel": String(20), "LimitLabel": String(20),
+  "ProblemText": String(200), "IsBlocked": Boolean DEFAULT false, "IsConfirming": Boolean DEFAULT false
+);
+
+/** One line of the cart. */
+CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."CartRow" (
+  "LineNo": Integer DEFAULT 0, "ProductName": String(80), "RealName": String(80), "PathLabel": String(120), "ModuleKey": String(60), "ImageFile": String(80), "AltText": String(200), "Modifiers": String(1000), "AllergenText": String(400),
+  "Quantity": Integer DEFAULT 1, "UnitPriceLabel": String(20), "LineTotalLabel": String(20), "IsAvailable": Boolean DEFAULT true, "IsPizza": Boolean DEFAULT false, "CanEdit": Boolean DEFAULT false, "IsAtLimit": Boolean DEFAULT false
+);
+
 GRANT READ *, WRITE ("SearchText") ON ENTITY Storefront."ShellView" TO Storefront."Guest";
 GRANT READ * ON ENTITY Storefront."HomeView" TO Storefront."Guest";
 GRANT READ * ON ENTITY Storefront."Notice" TO Storefront."Guest";
@@ -81,3 +96,5 @@ GRANT READ *, WRITE ("Quantity") ON ENTITY Storefront."ItemView" TO Storefront."
 GRANT READ * ON ENTITY Storefront."ErrorView" TO Storefront."Guest";
 GRANT READ *, WRITE ("IsManifestOpen") ON ENTITY Storefront."ConfView" TO Storefront."Guest";
 GRANT READ * ON ENTITY Storefront."ConfChoice" TO Storefront."Guest";
+GRANT READ *, WRITE ("CouponInput", "IsConfirming") ON ENTITY Storefront."CartView" TO Storefront."Guest";
+GRANT READ * ON ENTITY Storefront."CartRow" TO Storefront."Guest";
