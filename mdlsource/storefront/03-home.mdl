@@ -1,0 +1,232 @@
+mdl 1;
+-- Home page (SCR-01): key figures, live build status and quick add.
+
+
+/** A row of icons of which the first ones are lit. */
+CREATE OR MODIFY MICROFLOW Storefront."Units_Render" ($Lit: Integer, $Count: Integer, $Icon: String) RETURNS String AS $Html FOLDER 'Home'
+BEGIN
+  DECLARE $Html String = '';
+  DECLARE $Index Integer = 0;
+  WHILE $Index < $Count BEGIN
+    SET $Html = $Html + '<span class="' + (if $Index < $Lit then 'g-on' else '') + '"><span class="g-ms gi-' + $Icon + '"></span></span>';
+    SET $Index = $Index + 1;
+  END WHILE;
+  RETURN $Html;
+END;
+
+/** Pixel board of the completed orders: 40 cells, the last lit one stands out. */
+CREATE OR MODIFY MICROFLOW Storefront."Pixels_Render" ($Lit: Integer) RETURNS String AS $Html FOLDER 'Home'
+BEGIN
+  DECLARE $Html String = '';
+  DECLARE $Index Integer = 1;
+  WHILE $Index <= 40 BEGIN
+    SET $Html = $Html + '<span class="g-b' + (if $Index < $Lit then ' g-on' else if $Index = $Lit then ' g-new' else '') + '"></span>';
+    SET $Index = $Index + 1;
+  END WHILE;
+  RETURN $Html;
+END;
+
+CREATE OR MODIFY MICROFLOW Storefront."Home_Get" () RETURNS Storefront."HomeView" AS $View FOLDER 'Home'
+BEGIN
+  RETRIEVE $Products FROM Catalog."Product" WHERE Status = 'PUBLISHED';
+  $ProductCount = COUNT $Products;
+  $SoldOut = FILTER $Products WHERE not($currentObject/IsOrderable);
+  $SoldOutCount = COUNT $SoldOut;
+  $View = CREATE Storefront."HomeView" ("ModulesLine" = 'added ' + toString($ProductCount) + ' modules from 4 registries in 2s',
+    "SoldOutLine" = if $SoldOutCount = 0 then 'found 0 vulnerabilities' else 'found ' + toString($SoldOutCount) + ' sold-out module' + (if $SoldOutCount = 1 then '' else 's'));
+  CALL MICROFLOW Storefront."Home_FillFigures" (View = $View);
+  CALL MICROFLOW Storefront."Home_FillOrder" (View = $View);
+  RETURN $View;
+END;
+
+/** Runs every few seconds while the page is open (US-023, US-024). */
+CREATE OR MODIFY MICROFLOW Storefront."Home_Refresh" ($View: Storefront."HomeView") FOLDER 'Home'
+BEGIN
+  CALL MICROFLOW Storefront."Home_FillFigures" (View = $View);
+  CALL MICROFLOW Storefront."Home_FillOrder" (View = $View);
+  CHANGE $View REFRESH;
+END;
+
+CREATE OR MODIFY MICROFLOW Storefront."Home_FillFigures" ($View: Storefront."HomeView") FOLDER 'Home'
+BEGIN
+  $Kitchen = CALL MICROFLOW Simulation."Kitchen_GetStatus" ();
+  DECLARE $Done Integer = $Kitchen/CompletedToday;
+  DECLARE $Scale Integer = max(1, ceil($Done div 40));
+  $Pixels = CALL MICROFLOW Storefront."Pixels_Render" (Lit = ceil($Done div $Scale));
+  $Ovens = CALL MICROFLOW Storefront."Units_Render" (Lit = $Kitchen/BusySlots, Count = $Kitchen/SlotCount, Icon = 'local_fire_department');
+  $Couriers = CALL MICROFLOW Storefront."Units_Render" (Lit = $Kitchen/CouriersOnDuty, Count = $Kitchen/CourierCount, Icon = 'electric_moped');
+  DECLARE $Average String = '—';
+  IF $Kitchen/AverageSeconds != empty THEN
+    $AverageText = CALL MICROFLOW Storefront."Seconds_Format" (Seconds = $Kitchen/AverageSeconds);
+    SET $Average = $AverageText;
+  END IF;
+  CHANGE $View ("CompletedLabel" = if $Done = 0 then '—' else toString($Done), "PixelHtml" = $Pixels,
+    "PixelScale" = if $Scale = 1 then '1 px = 1 order' else '1 px = ' + toString($Scale) + ' orders', "CompletedHint" = 'Orders completed today: ' + toString($Done),
+    "AverageLabel" = $Average, "HasAverage" = $Kitchen/AverageSeconds != empty,
+    "AverageHint" = 'Average time from payment to delivery or pickup today: ' + (if $Kitchen/AverageSeconds = empty then 'no data yet' else $Average),
+    "LoadLabel" = toString($Kitchen/BusySlots) + '/' + toString($Kitchen/SlotCount), "LoadPercent" = $Kitchen/LoadPercent, "LoadHtml" = $Ovens, "IsHeavy" = $Kitchen/LoadPercent >= 85,
+    "LoadHint" = 'Kitchen load: ' + toString($Kitchen/BusySlots) + ' of ' + toString($Kitchen/SlotCount) + ' oven slots busy, ' + toString($Kitchen/LoadPercent) + '%' + (if $Kitchen/LoadPercent >= 85 then ', heavy' else ''),
+    "CouriersLabel" = toString($Kitchen/CouriersOnDuty), "CouriersHtml" = $Couriers);
+END;
+
+/** "05:07" for a number of real seconds. */
+CREATE OR MODIFY MICROFLOW Storefront."Seconds_Format" ($Seconds: Integer) RETURNS String AS $Text FOLDER 'Shell'
+BEGIN
+  DECLARE $Rest Integer = $Seconds mod 60;
+  DECLARE $Minutes Integer = floor(($Seconds - $Rest) div 60);
+  RETURN (if $Minutes < 10 then '0' else '') + toString($Minutes) + ':' + (if $Rest < 10 then '0' else '') + toString($Rest);
+END;
+
+/** Number of the pipeline stage an order is in: 1 to 5, or 0 before payment. */
+CREATE OR MODIFY MICROFLOW Storefront."Stage_GetNumber" ($Status: Enumeration(Ordering."OrderStatus")) RETURNS Integer AS $Number FOLDER 'Shell'
+BEGIN
+  RETURN if $Status = Ordering.OrderStatus.QUEUED then 1 else if $Status = Ordering.OrderStatus.BAKING then 2 else if $Status = Ordering.OrderStatus.QA_CHECK then 3
+    else if $Status = Ordering.OrderStatus.READY_FOR_DISPATCH or $Status = Ordering.OrderStatus.OUT_FOR_DELIVERY or $Status = Ordering.OrderStatus.READY_FOR_PICKUP then 4
+    else if $Status = Ordering.OrderStatus.DELIVERED or $Status = Ordering.OrderStatus.PICKED_UP then 5 else 0;
+END;
+
+/** The order in the "Live Build Status" panel: the latest open one placed here; a finished one stays for 60 seconds (SCR-01 E-13). */
+CREATE OR MODIFY MICROFLOW Storefront."Home_FindOrder" () RETURNS Ordering."CustomerOrder" AS $Order FOLDER 'Home'
+BEGIN
+  $Session = CALL MICROFLOW Ordering."Session_Get" ();
+  RETRIEVE $Orders FROM Ordering."CustomerOrder" WHERE [Ordering.OrderAccess_CustomerOrder/Ordering.OrderAccess[WasPlaced = true()]/Ordering.OrderAccess_GuestSession = $Session] SORT BY OrderNumber DESC LIMIT 5;
+  $Open = FIND $Orders WHERE $currentObject/IsOpen;
+  IF $Open != empty THEN
+    RETURN $Open;
+  END IF;
+  $Finished = FIND $Orders WHERE $currentObject/StatusSince > addSeconds([%CurrentDateTime%], -60);
+  RETURN $Finished;
+END;
+
+CREATE OR MODIFY MICROFLOW Storefront."Home_FillOrder" ($View: Storefront."HomeView") FOLDER 'Home'
+BEGIN
+  $Order = CALL MICROFLOW Storefront."Home_FindOrder" ();
+  IF $Order = empty THEN
+    CHANGE $View ("HasOrder" = false, "OrderNumber" = 0);
+    RETURN;
+  END IF;
+  $Status = CALL MICROFLOW Storefront."Status_Describe" (Status = $Order/OrderStatus);
+  $Estimate = CALL MICROFLOW Simulation."Order_Estimate" (Order = $Order);
+  $Stage = CALL MICROFLOW Storefront."Stage_GetNumber" (Status = $Order/OrderStatus);
+  DECLARE $IsDelivery Boolean = $Order/OrderType = Ordering.OrderType.DELIVERY;
+  DECLARE $IsBaking Boolean = $Order/OrderStatus = Ordering.OrderStatus.BAKING;
+  DECLARE $Eta String = '';
+  IF $Order/IsOpen and $Stage > 0 THEN
+    $Clock = CALL JAVA ACTION Ordering."StoreTime_Format" (Moment = addSeconds([%CurrentDateTime%], if $IsDelivery then $Estimate/RemainingSeconds else $Estimate/ReadySeconds), Pattern = 'HH:mm');
+    SET $Eta = (if $IsDelivery then ' · Est. completion: ~' else ' · Ready at: ~') + $Clock;
+  ELSIF $Order/OrderStatus = Ordering.OrderStatus.PAYMENT_FAILED THEN
+    SET $Eta = ' · Retry the payment or cancel the order';
+  END IF;
+  DECLARE $Names String = if $IsDelivery then 'QUEUED,BAKING,QA_CHECK,DISPATCH,DEPLOYED,' else 'QUEUED,BAKING,QA_CHECK,READY_TO_PULL,PULLED,';
+  DECLARE $Html String = '';
+  DECLARE $Index Integer = 1;
+  WHILE $Index <= 5 BEGIN
+    DECLARE $Name String = substring($Names, 0, find($Names, ','));
+    DECLARE $IsDone Boolean = $Index < $Stage or $Stage = 5;
+    SET $Names = substring($Names, find($Names, ',') + 1);
+    SET $Html = $Html + '<span class="' + (if $IsDone then 'g-c-green' else if $Index = $Stage then 'g-c-primary' else 'g-c-disabled') + '">' + (if $IsDone then '✓ ' else '') + $Name
+      + (if $Index = $Stage and $IsBaking then ' (' + toString($Estimate/ProgressPercent) + '%)' else '') + '</span>';
+    SET $Index = $Index + 1;
+  END WHILE;
+  CHANGE $View ("HasOrder" = true, "OrderNumber" = $Order/OrderNumber, "OrderLabel" = $Order/OrderLabel, "StatusLabel" = $Status/DevLabel, "StatusText" = $Status/PlainLabel, "StatusClass" = $Status/CssClass,
+    "EtaText" = $Eta, "StagesHtml" = $Html,
+    "ProgressPercent" = if not($Order/IsOpen) then 100 else if $Stage = 0 then 4 else round(($Stage - 1 + (if $IsBaking then $Estimate/ProgressPercent div 100 else 0.5)) * 20));
+END;
+
+/** The last customer-visible log lines of an order this session may see; Count 0 gives all, oldest first. */
+CREATE OR MODIFY MICROFLOW Storefront."Log_List" ($OrderNumber: Integer, $Count: Integer) RETURNS LIST OF Storefront."LogRow" AS $Rows FOLDER 'Shell'
+BEGIN
+  $Rows = CREATE LIST OF Storefront."LogRow";
+  $Session = CALL MICROFLOW Ordering."Session_Get" ();
+  $Order = CALL MICROFLOW Ordering."Order_GetForSession" (Session = $Session, OrderNumber = $OrderNumber);
+  IF $Order = empty THEN
+    RETURN $Rows;
+  END IF;
+  RETRIEVE $Lines FROM Ordering."LogLine" WHERE Ordering.LogLine_CustomerOrder = $Order and IsCustomerVisible = true SORT BY Sequence ASC;
+  $Total = COUNT $Lines;
+  DECLARE $Index Integer = 0;
+  LOOP $Line IN $Lines BEGIN
+    SET $Index = $Index + 1;
+    IF $Count = 0 or $Index > $Total - $Count THEN
+      $Time = CALL JAVA ACTION Ordering."StoreTime_Format" (Moment = $Line/LoggedAt, Pattern = 'HH:mm:ss');
+      $Row = CREATE Storefront."LogRow" ("TimeLabel" = '[' + $Time + ']', "Tag" = '[' + $Line/Tag + ']', "Message" = $Line/Message,
+        "CssClass" = if $Line/Tone = Ordering.LogTone.SUCCESS then 'g-tag-success' else if $Line/Tone = Ordering.LogTone.WARNING or $Line/Tone = Ordering.LogTone.KITCHEN then 'g-tag-warn'
+          else if $Line/Tone = Ordering.LogTone.ERROR then 'g-tag-error' else if $Line/Tone = Ordering.LogTone.QUALITY then 'g-tag-qa' else 'g-tag-info');
+      ADD $Row TO $Rows;
+    END IF;
+  END LOOP;
+  RETURN $Rows;
+END;
+
+/** Data source of the panel on the home page. */
+CREATE OR MODIFY MICROFLOW Storefront."Home_ListLog" ($View: Storefront."HomeView") RETURNS LIST OF Storefront."LogRow" AS $Rows FOLDER 'Home'
+BEGIN
+  $Rows = CALL MICROFLOW Storefront."Log_List" (OrderNumber = $View/OrderNumber, Count = 3);
+  RETURN $Rows;
+END;
+
+/** Puts a product in its default configuration into the cart and says what happened (US-028, US-063). */
+CREATE OR MODIFY MICROFLOW Storefront."Product_AddToCart" ($ProductCode: String, $Quantity: Integer) RETURNS Storefront."Notice" AS $Notice FOLDER 'Menu'
+BEGIN
+  $Notice = CREATE Storefront."Notice" ("Tone" = 'ERROR', "Message" = 'This module is not available today.');
+  RETRIEVE $Product FROM Catalog."Product" WHERE Code = $ProductCode and Status = 'PUBLISHED' FIRST;
+  IF $Product = empty or $Quantity < 1 or $Quantity > @Catalog.MaxQuantityPerLine THEN
+    RETURN $Notice;
+  END IF;
+  $Session = CALL MICROFLOW Ordering."Session_Get" ();
+  $Build = CALL MICROFLOW Catalog."Build_CreateDefault" (Product = $Product);
+  CHANGE $Build ("Quantity" = $Quantity);
+  $Result = CALL MICROFLOW Ordering."Cart_AddBuild" (Session = $Session, Build = $Build, EditedLine = empty);
+  RETRIEVE $LeftOut FROM Catalog."RecipeView" WHERE ProductCode = $ProductCode and IsRemovable = true and IsInStock = false SORT BY ItemPosition ASC;
+  $Missing = REDUCE $LeftOut FROM '' AS String USING $currentResult + (if $currentResult = '' then '' else ', ') + $currentObject/Name;
+  CALL MICROFLOW Storefront."Notice_FillFromCart" (Notice = $Notice, Result = $Result, Name = $Product/Name + (if $Product/Category = Catalog.MenuCategory.PIZZAS then ' (Medium 12")' else ''), Missing = $Missing);
+  RETURN $Notice;
+END;
+
+/** Message for the result of adding something to the cart. */
+CREATE OR MODIFY MICROFLOW Storefront."Notice_FillFromCart" ($Notice: Storefront."Notice", $Result: Ordering."CartResult", $Name: String, $Missing: String) FOLDER 'Menu'
+BEGIN
+  CASE $Result/Outcome
+    WHEN ADDED THEN
+      CHANGE $Notice ("IsDone" = true, "Tone" = 'SUCCESS',
+        "Message" = $Name + ' added to the manifest.' + (if $Missing = '' then '' else ' ' + $Missing + ' unavailable today, left out.'));
+    WHEN UPDATED THEN
+      CHANGE $Notice ("IsDone" = true, "Tone" = 'SUCCESS', "Message" = $Name + ' updated in the manifest.');
+    WHEN LINE_LIMIT THEN
+      CHANGE $Notice ("IsDone" = true, "Tone" = 'WARNING', "Message" = 'Max 10 instances per line. ' + $Name + ' is now at 10.');
+    WHEN CART_LIMIT THEN
+      CHANGE $Notice ("Tone" = 'WARNING', "Message" = 'A manifest can hold at most ' + toString(@Ordering.MaxItemsPerOrder) + ' items per order.');
+    WHEN UNAVAILABLE THEN
+      CHANGE $Notice ("Tone" = 'ERROR', "Message" = $Name + ' is not available today.');
+    WHEN (empty) THEN
+      CHANGE $Notice ("Tone" = 'ERROR');
+  END CASE;
+END;
+
+/** Quick add from a product card: toast with "View manifest" and an up-to-date cart count. */
+CREATE OR MODIFY NANOFLOW Storefront."Product_Import" ($Product: Catalog."Product") FOLDER 'Menu'
+BEGIN
+  $Notice = CALL MICROFLOW Storefront."Product_AddToCart" (ProductCode = $Product/Code, Quantity = 1);
+  CALL NANOFLOW Storefront."Notice_Show" (Notice = $Notice);
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Notice_Show" ($Notice: Storefront."Notice") FOLDER 'Shell'
+BEGIN
+  CALL JAVASCRIPT ACTION Storefront."Toast_Show" (Message = $Notice/Message, Tone = $Notice/Tone, ActionLabel = if $Notice/IsDone then 'View manifest' else '', ActionEvent = 'gp-open-cart');
+  CALL JAVASCRIPT ACTION Storefront."Event_Send" (Name = 'gp-cart-changed');
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Home_Load" () FOLDER 'Home'
+BEGIN
+  CALL JAVASCRIPT ACTION Storefront."Carousel_Connect" ();
+  CALL JAVASCRIPT ACTION Storefront."Terminal_Type" (Command = 'npm install @git-pizza/menu');
+END;
+
+-- Access of the visitor: exactly the flows that pages and nanoflows call (maintained by tools/ui2mdl.py).
+GRANT EXECUTE ON MICROFLOW Storefront.Home_Get TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Home_Refresh TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Home_ListLog TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Product_AddToCart TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Product_Import TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Notice_Show TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Home_Load TO Storefront."Guest";
