@@ -505,7 +505,7 @@
       "rule": "CONV009",
       "document": "Simulation.Kitchen_GetStatus",
       "documentType": "Microflow",
-      "message": "Microflow 'Kitchen_GetStatus' has 16 activities (convention max: 15). Split into sub-microflows."
+      "message": "Microflow 'Kitchen_GetStatus' has 17 activities (convention max: 15). Split into sub-microflows."
     },
     {
       "rule": "CONV009",
@@ -856,9 +856,9 @@
     },
     {
       "rule": "MPR019",
-      "document": "Ordering.CustomerOrder",
+      "document": "Ordering.CompletedOrder",
       "documentType": "entity",
-      "message": "'Ordering.CustomerOrder.CompletedAt' is filtered on by an XPath constraint (retrieve action in Simulation.Kitchen_GetStatus) and no index leads with it, so each query scans the table."
+      "message": "'Ordering.CompletedOrder.CompletedAt' is filtered on by an XPath constraint (retrieve action in Simulation.Kitchen_GetStatus) and no index leads with it, so each query scans the table."
     },
     {
       "rule": "MPR019",

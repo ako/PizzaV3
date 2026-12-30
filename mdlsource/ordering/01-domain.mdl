@@ -146,7 +146,7 @@ CREATE OR MODIFY PERSISTENT ENTITY Ordering."CustomerOrder" (
   "CourierName": String(60),
   "CourierVehicle": String(20),
   "CourierPlate": String(20)
-) INDEX ("SubmitToken") INDEX ("IsOpen", "OrderStatus", "QueuedAt") INDEX ("OrderStatus", "CompletedAt") INDEX ("OrderSource", "IsOpen");
+) INDEX ("SubmitToken") INDEX ("IsOpen", "OrderStatus", "QueuedAt") INDEX ("OrderStatus", "CompletedAt") INDEX ("CompletedAt") INDEX ("OrderSource", "IsOpen");
 /** One line of an order: a snapshot of the cart line at the moment of ordering. */
 CREATE OR MODIFY PERSISTENT ENTITY Ordering."OrderLine" (
   "LineNo": Integer DEFAULT 0,
@@ -160,6 +160,12 @@ CREATE OR MODIFY PERSISTENT ENTITY Ordering."OrderLine" (
   "Modifiers": String(1000),
   "AllergenText": String(400),
   "ConfigKey": String(500)
+);
+/** Finished orders with the seconds from payment to completion, so that the database can add them up for the home page. */
+CREATE OR MODIFY VIEW ENTITY Ordering."CompletedOrder" ( "CompletedAt": DateTime, "Seconds": Integer ) AS (
+  select o.CompletedAt as CompletedAt, datediff(SECOND, o.PaidAt, o.CompletedAt) as Seconds
+  from Ordering.CustomerOrder as o
+  where o.CompletedAt is not null
 );
 /** Snapshot of one choice on an order line: base option, extra, removed ingredient or serving. */
 CREATE OR MODIFY PERSISTENT ENTITY Ordering."OrderLineModifier" (
@@ -288,6 +294,7 @@ GRANT READ * ON ENTITY Ordering."CartLine" TO Ordering."Administrator";
 GRANT READ ("TipPercent", "PaymentMethod", "TestCard") ON ENTITY Ordering."CheckoutDraft" TO Ordering."Administrator";
 GRANT READ * ON ENTITY Ordering."OrderCounter" TO Ordering."Administrator";
 GRANT READ ("OrderNumber", "OrderLabel", "CommitHash", "OrderSource", "OrderType", "OrderStatus", "PaymentStatus", "IsOpen", "StatusSince", "PlacedAt", "PaidAt", "QueuedAt", "BakingAt", "PulledAt", "ReadyAt", "CourierAssignedAt", "HandedOverAt", "CompletedAt", "CancelledAt", "CancelledBy", "CancelReason", "LastStage", "City", "StateCode", "ZipCode", "ZoneName", "DistanceMiles", "Subtotal", "Discount", "CouponCode", "DeliveryFee", "FeeWaiver", "Tax", "TipPercent", "Tip", "Total", "ItemCount", "SliceCount", "AttemptCount", "PaymentLabel", "TransactionId", "RefundId", "RefundedAt", "OvenCode", "OvenName", "CourierCode", "CourierHandle", "CourierName", "CourierVehicle", "CourierPlate") ON ENTITY Ordering."CustomerOrder" TO Ordering."Administrator";
+GRANT READ * ON ENTITY Ordering."CompletedOrder" TO Ordering."Administrator";
 GRANT READ * ON ENTITY Ordering."OrderLine" TO Ordering."Administrator";
 GRANT READ * ON ENTITY Ordering."OrderLineModifier" TO Ordering."Administrator";
 GRANT READ * ON ENTITY Ordering."PaymentAttempt" TO Ordering."Administrator";

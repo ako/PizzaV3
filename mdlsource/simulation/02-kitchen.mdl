@@ -227,9 +227,11 @@ END;
 CREATE OR MODIFY MICROFLOW Simulation."Kitchen_GetStatus" () RETURNS Simulation."KitchenStatus" AS $Status FOLDER 'Clock'
 BEGIN
   $Today = CALL JAVA ACTION Ordering."StoreTime_StartOfDay" ();
-  RETRIEVE $Completed FROM Ordering."CustomerOrder" WHERE CompletedAt >= $Today;
+  -- One retrieve per aggregate: Mendix leaves the calculation to the database only when a list is used once.
+  RETRIEVE $Completed FROM Ordering."CompletedOrder" WHERE CompletedAt >= $Today;
   $CompletedCount = COUNT $Completed;
-  $TotalSeconds = SUM $Completed OF secondsBetween($currentObject/PaidAt, $currentObject/CompletedAt);
+  RETRIEVE $Durations FROM Ordering."CompletedOrder" WHERE CompletedAt >= $Today;
+  $TotalSeconds = SUM $Durations BY Seconds;
   RETRIEVE $Ovens FROM Simulation."Oven";
   $Online = FILTER $Ovens WHERE $currentObject/IsOnline;
   $OvenCount = COUNT $Ovens;
