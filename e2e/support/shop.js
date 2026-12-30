@@ -11,6 +11,9 @@ async function signOut(page) {
         await page.context().setOffline(false);
         await page.unrouteAll({ behavior: 'ignoreErrors' });
         await page.route('**/*', route => (/"logout"/.test(route.request().postData() || '') ? route.continue() : route.abort()));
+        // No new requests from here on. One that is still under way would store the session again after the logout,
+        // which then stays open and counts for the six that the trial licence allows.
+        await page.waitForTimeout(500);
         await Promise.all([
             page.waitForResponse(answer => /logout/.test(answer.request().postData() || ''), { timeout: 4000 }),
             page.evaluate(() => { (window.mx.session.logout || window.mx.logout).call(window.mx.session); })
