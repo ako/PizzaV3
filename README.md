@@ -48,13 +48,14 @@ Modules depend on each other in one direction: Storefront → Simulation → Ord
 | Check | Result |
 |---|---|
 | Mendix consistency check | 0 errors |
-| Unit tests | 41 of 41 |
-| Browser journeys | 32 of 32, and 2 in the `reset` project |
+| Unit tests | 43 of 43 |
+| Browser journeys | 34 of 34, and 2 in the `reset` project |
 | Pixel comparison | 36 of 36 |
 | Microflow coverage by the journeys | 161 of 193; 24 more run at startup or on a schedule |
 | Security report | no high or medium finding open |
-| Performance report, about 8,000 orders | 5,709 queries in 4.9 s of database time over 31 journeys |
-| Lint score | 67 of 100, no errors, 48 warnings |
+| Performance report, about 10,000 orders | 6,481 queries in 4.2 s of database time over 34 journeys |
+| Demo reset | 96 s with about 10,000 orders; nothing moves in the kitchen meanwhile |
+| Lint score | 66 of 100, no errors, 50 warnings |
 
 The lint score was 22 before the findings were worked through. A part of the gain comes from `.claude/lint-config.yaml`,
 which leaves out Marketplace modules and rules that contradict a decision of this project, each with its reason. What stays
