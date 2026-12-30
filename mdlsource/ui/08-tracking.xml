@@ -1,0 +1,117 @@
+<ui>
+<!-- SCR-09 tracking -->
+<page name="Tracking" doc="Live progress of one order." title="Track order — Git Pizza MxDev" url="track/{OrderLabel}" params="$OrderLabel: String" layout="Storefront.Shop_Layout" folder="Tracking">
+  <view ds="mf:Track_Get(OrderLabel=$OrderLabel)">
+    <behavior load="nf:Track_Start(View=$currentObject)" ms="3000" interval="nf:Track_Poll(View=$currentObject)" event="gp-refresh" onevent="mf:Track_Refresh(View=$currentObject)" escape="nf:Track_Dismiss(View=$currentObject)"/>
+    <div class="page" if="@IsGone"><div class="panel panel-pad" style="max-width:640px;margin:40px auto"><h1 class="t-h2 c-error">ERROR 404 // DEPLOYMENT_NOT_FOUND</h1>
+        <p class="t-body-long mt-8">This tracking link is invalid, or the order no longer exists (the demo may have been reset).</p>
+        <raw tag="pre" class="code" html="&lt;span class=&quot;g-c-muted&quot;&gt;$&lt;/span&gt; git log --grep=&lt;span class=&quot;g-s&quot;&gt;&quot;MX-????&quot;&lt;/span&gt;&#10;&lt;span class=&quot;g-c-error&quot;&gt;fatal: bad revision&lt;/span&gt;"/>
+        <div class="row mt-16"><a class="btn btn-primary" on="page:Track_Lookup" href="/p/track" label="Find my order">git log --grep</a><a class="btn btn-ghost" on="page:Home" href="/">RETURN_TO_MAIN</a></div></div></div>
+    <div class="page" if="@IsFound">
+      <div class="trk-head"><div><div class="t-micro c-muted">./track.log</div><h1 class="t-display c-primary" style="font-size:clamp(28px,5vw,48px)">DEPLOYMENT_STATUS</h1>
+          <div class="t-small mt-8">ORDER: <span class="c-primary">{OrderLabel}</span> | COMMIT: <span class="c-green">{HashLabel}</span> <span>{HeadText}</span></div></div>
+        <div class="row" role="status"><span class="badge" dyn="@StatusClass"><span>●</span>{StatusLabel}</span><span class="t-small c-secondary">{StatusText}</span><span class="chip tag-badge" if="not(@IsFinal)"><span class="live-dot"/>LIVE PIPELINE MONITORING</span></div></div>
+      <div class="notice warn mt-16" role="status" if="@Banner = 'WAIT'"><i n="hourglass_top"/><div><strong>{BannerTitle}</strong> <span>{BannerText}</span></div></div>
+      <div class="notice error mt-16" role="alert" if="@Banner = 'FAILED'"><i n="credit_card_off"/><div style="flex:1"><strong>{BannerTitle}</strong> <span>{BannerText}</span><div class="row mt-8"><button class="btn btn-primary btn-sm" on="nf:Track_RetryPayment(View=$currentObject)">Retry payment</button><button class="btn btn-danger btn-sm" on="nf:Track_ToggleConfirm(View=$currentObject)">Cancel order</button></div></div></div>
+      <div class="notice error mt-16" role="status" if="@Banner = 'ROLLED'"><i n="undo"/><div><strong>{BannerTitle}</strong> <span>{BannerText}</span></div></div>
+      <div class="notice success mt-16" role="status" if="@Banner = 'DONE'"><i n="done_all"/><div><strong>{BannerTitle}</strong> <span>{BannerText}</span></div></div>
+      <div class="trk"><div class="stack-lg">
+          <section class="panel panel-pad"><h2 class="t-label c-secondary" style="margin:0 0 24px">PIPELINE WORKFLOW</h2>
+            <div class="pipeline" role="list" aria-label="Order pipeline"><div class="pipe-step" dyn="@Class1" role="listitem" aria-current="=if startsWith(@Class1, 'g-current') then 'step' else 'false'"><span class="node"><i n="check" if="@Class1 = 'g-done'"/><i n="inventory_2" if="@Class1 != 'g-done'"/></span><div><div class="lbl">1. QUEUED</div><div class="sub">Order received</div><div class="sub" if="@Class1 != '' and @Time1 != ''">{Time1}</div></div></div>
+              <div class="pipe-step" dyn="@Class2" role="listitem" aria-current="=if startsWith(@Class2, 'g-current') then 'step' else 'false'"><span class="node"><i n="check" if="@Class2 = 'g-done'"/><i n="local_pizza" if="@Class2 != 'g-done'"/></span><div><div class="lbl">2. BAKING</div><div class="sub">In the oven</div><div class="sub" if="@Class2 != '' and @Time2 != ''">{Time2}</div></div></div>
+              <div class="pipe-step" dyn="@Class3" role="listitem" aria-current="=if startsWith(@Class3, 'g-current') then 'step' else 'false'"><span class="node"><i n="check" if="@Class3 = 'g-done'"/><i n="fact_check" if="@Class3 != 'g-done'"/></span><div><div class="lbl">3. QA_CHECK</div><div class="sub">Quality check</div><div class="sub" if="@Class3 != '' and @Time3 != ''">{Time3}</div></div></div>
+              <div class="pipe-step" dyn="@Class4" role="listitem" aria-current="=if startsWith(@Class4, 'g-current') then 'step' else 'false'"><span class="node"><i n="check" if="@Class4 = 'g-done'"/><i n="local_shipping" if="@Class4 != 'g-done' and @IsDelivery"/><i n="storefront" if="@Class4 != 'g-done' and not(@IsDelivery)"/></span><div><div class="lbl">{Label4}</div><div class="sub">{Sub4}</div><div class="sub" if="@Class4 != '' and @Time4 != ''">{Time4}</div></div></div>
+              <div class="pipe-step" dyn="@Class5" role="listitem" aria-current="=if startsWith(@Class5, 'g-current') then 'step' else 'false'"><span class="node"><i n="check" if="@Class5 = 'g-done'"/><i n="done_all" if="@Class5 != 'g-done'"/></span><div><div class="lbl">{Label5}</div><div class="sub">{Sub5}</div><div class="sub" if="@Class5 != '' and @Time5 != ''">{Time5}</div></div></div>
+              <raw tag="span" class="fill" css="{FillStyle}"/></div>
+            <div class="stage-detail" if="@DetailText != ''"><span class="t-small" dyn="@DetailClass">{DetailText}</span>
+              <div class="progress orange" if="@ProgressKind = 'BAKE'" role="progressbar" aria-valuenow="{ProgressLabel}" aria-label="Bake progress"><raw tag="span" class="i" css="{ProgressStyle}"/></div>
+              <div class="progress route" if="@ProgressKind = 'ROUTE'" role="progressbar" aria-valuenow="{ProgressLabel}" aria-label="Route progress"><raw tag="span" class="i" css="{ProgressStyle}"/></div>
+              <span class="c-info" style="font-weight:700" if="@ProgressKind = 'ROUTE'">{ProgressLabel}</span></div></section>
+          <section class="term" role="region" aria-label="Order log"><div class="term-bar"><span class="dots"><i/><i/><i/></span><span style="margin-left:auto">bash — track.log</span></div><div class="term-body logbox" tabindex="0" role="log" aria-live="polite"><list ds="mf:Track_ListLog(View=$currentObject)"><div class="log-line"><span class="ts">{TimeLabel}</span><span class="tag" dyn="@CssClass">{Tag}</span><span>{Message}</span></div></list><div class="c-green mt-8" if="not(@IsFinal)">mxdev@pizza:~$ <span class="cursor"/></div></div></section>
+        </div>
+        <div class="stack-lg">
+          <section class="panel" role="region" aria-label="Simulated map" if="@IsDelivery"><div class="between" style="padding:12px 16px;border-bottom:1px solid var(--border)"><span class="t-label">GEOLOCATION</span><span class="badge st-deployed" if="@MapState = 'LIVE'"><span class="live-dot"/>LIVE</span><span class="badge st-queued" if="@MapState != 'LIVE'">{MapState}</span></div>
+            <div class="map-well" style="border-radius:0"><img class="map-base" src="/assets/illustrations/map-sf-dark.jpg" alt=""/>
+              <raw tag="div" class="map-line" html="&lt;svg width=&quot;100%&quot; height=&quot;100%&quot;&gt;&lt;line x1=&quot;28%&quot; y1=&quot;66%&quot; x2=&quot;78%&quot; y2=&quot;26%&quot;/&gt;&lt;/svg&gt;"/>
+              <raw tag="div" class="map-pin store" css="left:28%;top:66%"><span class="mk"><i n="local_pizza" class="md"/></span><span class="nm">MISSION_KITCHEN</span></raw>
+              <raw tag="div" class="map-pin dest" css="left:78%;top:26%"><span class="mk"><i n="location_on" class="md"/></span><span class="nm">{PinLabel}</span></raw>
+              <div class="t-micro c-muted map-hint" if="@MapHint != ''">{MapHint}</div>
+              <raw tag="div" class="map-pin courier" css="{CourierStyle}" if="@IsCourierOnMap"><span class="mk"><i n="moped" class="md"/></span><span class="nm">{CourierHandle}</span></raw></div>
+            <div class="eta-row"><div><div class="t-label c-secondary">ESTIMATED_ETA</div><div class="t-price-lg c-green" if="@HasEta"><raw tag="span" class="eta" role="timer" data-countdown="{EtaMark}" html="{EtaLabel}"/></div><div class="t-price-lg c-green" if="not(@HasEta)">{EtaLabel}</div><div class="t-micro c-muted" if="@HasEta">{EtaClock} · demo time</div></div>
+              <div style="text-align:right"><div class="t-label c-secondary">DISTANCE_REMAINING</div><div style="font-weight:700">{DistanceLabel}</div></div></div>
+            <div class="courier" if="@HasCourier"><span class="av"><i n="moped"/></span><div><div style="font-weight:700">{CourierHandle}</div><div class="t-small c-muted">{CourierText}</div><div class="t-small c-info">{CourierStatus}</div></div></div></section>
+          <section class="panel panel-pad" if="not(@IsDelivery)"><div class="section-label"><i n="storefront"/>PICKUP // MISSION_KITCHEN</div><div style="font-weight:700">Git Pizza MxDev — Mission Kitchen</div><div class="t-small c-secondary">2140 Folsom Street, San Francisco, CA 94110 · (415) 555-0142</div>
+            <div class="mt-16"><div class="t-label c-secondary">{ReadyTitle}</div><div class="t-price-lg c-green" if="@HasEta"><span>{EtaClock}</span> (<raw tag="span" class="eta" role="timer" data-countdown="{EtaMark}" html="{EtaLabel}"/>)</div><div class="t-price-lg c-green" if="not(@HasEta)">{ReadyText}</div></div></section>
+          <section class="panel panel-pad"><div class="section-label"><i n="inventory_2"/>ORDER CONFIGURATION</div>
+            <list ds="mf:Receipt_ListLines(OrderLabel=$OrderLabel)"><div class="ord-line"><div><span class="c-green">{Quantity}×</span> <span class="c-primary">{ProductName}</span><div class="t-micro c-muted">{Modifiers}</div></div><span>{LineTotalLabel}</span></div></list>
+            <view ds="mf:Receipt_Get(OrderLabel=$OrderLabel)"><div class="mt-16"><div class="sum-row"><span class="lbl">SUBTOTAL_PAYLOAD</span><span>{SubtotalLabel}</span></div>
+              <div class="sum-row discount" if="@HasDiscount"><span class="lbl">{DiscountTitle}</span><span>{DiscountLabel}</span></div>
+              <div class="sum-row" if="@IsDelivery"><span class="lbl">PIPELINE_TRANSIT_FEE</span><span>{FeeLabel}</span></div>
+              <div class="sum-row"><span class="lbl">SALES_TAX (8.625%)</span><span>{TaxLabel}</span></div>
+              <div class="sum-row" if="@IsDelivery"><span class="lbl">{TipTitle}</span><span>{TipLabel}</span></div>
+              <div class="sum-total"><span class="t-label">DEPLOYMENT_COST</span><span class="t-price-lg c-primary">{TotalLabel}</span></div></div>
+              <div class="t-small c-secondary mt-16">Paid with: {PaymentLabel}</div><div class="t-small c-secondary" if="@IsDelivery">Deliver to: {AddressText}, {CityText}</div>
+              <div class="row mt-16"><a class="btn btn-ghost btn-sm" on="page:Receipt(OrderLabel=$currentObject/OrderLabel)" href="/p/receipt/{OrderLabel}"><i n="receipt_long" class="sm"/>View receipt</a></div></view>
+            <div if="@CanRollback"><hr class="div"/><button class="btn btn-danger btn-block" on="nf:Track_ToggleConfirm(View=$currentObject)" label="Cancel order"><i n="undo" class="md"/>Rollback order</button><p class="t-micro c-muted mt-8" style="margin-bottom:0">You can cancel until baking starts; you get a full refund (simulated).</p></div>
+            <div if="@RefusalText != ''"><hr class="div"/><button class="btn btn-danger btn-block" disabled="true" label="Cancel order">Rollback order</button><p class="t-small c-error mt-8" style="margin-bottom:0">{RefusalText}</p></div></section>
+        </div></div>
+    </div>
+    <div if="@IsConfirming and (@CanRollback or @Banner = 'FAILED' or @RefusalText != '')"><div class="scrim"><button class="!g-cover" on="nf:Track_ToggleConfirm(View=$currentObject)" label="Keep order"/></div>
+      <div class="modal dialog" role="alertdialog" aria-modal="true" aria-label="Rollback order {OrderLabel}?"><div class="modal-head"><i n="undo" class="c-error"/><h2 class="t-h3">Rollback order {OrderLabel}?</h2></div><div class="modal-body t-small c-secondary">{ConfirmText}</div>
+        <div class="modal-foot"><button class="btn btn-ghost" on="nf:Track_ToggleConfirm(View=$currentObject)">Keep order</button><button class="btn btn-danger-strong" on="nf:Track_Rollback(View=$currentObject)" label="Cancel order">Rollback order</button></div></div></div>
+  </view>
+</page>
+
+<!-- Personal tracking link: goes on to the order, or says that the link leads nowhere (US-134) -->
+<page name="Tracking_Link" doc="Opens an order with the secret link that was shared." title="Track order — Git Pizza MxDev" url="t/{Token}" params="$Token: String" layout="Storefront.Shop_Layout" folder="Tracking">
+  <view ds="mf:Token_Open(Token=$Token)"><behavior load="nf:Token_Start(View=$currentObject)"/>
+    <div class="page" if="@OrderLabel = empty or @OrderLabel = ''"><div class="panel panel-pad" style="max-width:640px;margin:40px auto"><h1 class="t-h2 c-error">ERROR 404 // DEPLOYMENT_NOT_FOUND</h1>
+        <p class="t-body-long mt-8">This tracking link is invalid, or the order no longer exists (the demo may have been reset).</p>
+        <raw tag="pre" class="code" html="&lt;span class=&quot;g-c-muted&quot;&gt;$&lt;/span&gt; git log --grep=&lt;span class=&quot;g-s&quot;&gt;&quot;MX-????&quot;&lt;/span&gt;&#10;&lt;span class=&quot;g-c-error&quot;&gt;fatal: bad revision&lt;/span&gt;"/>
+        <div class="row mt-16"><a class="btn btn-primary" on="page:Track_Lookup" href="/p/track" label="Find my order">git log --grep</a><a class="btn btn-ghost" on="page:Home" href="/">RETURN_TO_MAIN</a></div></div></div>
+  </view>
+</page>
+
+<!-- SCR-10 lookup -->
+<page name="Track_Lookup" doc="Find an order by number and e-mail address." title="Find order — Git Pizza MxDev" url="track" layout="Storefront.Shop_Layout" folder="Tracking">
+  <view ds="mf:Lookup_Get">
+    <div class="page"><div style="max-width:620px;margin:24px auto" class="lookup"><div class="t-micro c-muted">./track.log</div><h1 class="t-h1 c-primary mt-8">git log --grep</h1><p class="t-body-long">Find your order with its number and the email you used at checkout. You will find both in the confirmation.</p>
+      <div class="notice error" role="alert" if="@ProblemText != empty and @ProblemText != ''"><i n="search_off"/><div><strong>{ProblemTitle}</strong> <span>{ProblemText}</span></div></div>
+      <div class="panel panel-pad stack mt-16">
+        <div class="field" dyn="if @NumberError != empty and @NumberError != '' then 'invalid' else ''"><div class="field-label">ORDER_NUMBER</div><div class="prompt-wrap"><input class="input prompt" attr="NumberText" label="ORDER_NUMBER — order number" ph="MX-1064" enter="nf:Lookup_Submit(View=$currentObject)"/></div>
+          <div class="hint" if="@NumberError = empty or @NumberError = ''">Format MX- followed by digits</div><div class="field-error" role="alert" if="@NumberError != empty and @NumberError != ''">{NumberError}</div></div>
+        <div class="field" dyn="if @EmailError != empty and @EmailError != '' then 'invalid' else ''"><div class="field-label">CONTACT_EMAIL</div><div class="prompt-wrap"><input class="input prompt" attr="Email" label="CONTACT_EMAIL — email address" ph="you@example.com" enter="nf:Lookup_Submit(View=$currentObject)"/></div>
+          <div class="field-error" role="alert" if="@EmailError != empty and @EmailError != ''">{EmailError}</div></div>
+        <button class="btn btn-primary btn-lg" on="nf:Lookup_Submit(View=$currentObject)" label="Find order"><i n="search"/>git log --grep</button></div>
+    </div></div>
+  </view>
+</page>
+
+<!-- SCR-13 receipt -->
+<page name="Receipt" doc="Receipt of an order, made for printing as well." title="Receipt — Git Pizza MxDev" url="receipt/{OrderLabel}" params="$OrderLabel: String" layout="Storefront.Shop_Layout" folder="Tracking">
+  <view ds="mf:Receipt_Get(OrderLabel=$OrderLabel)">
+    <behavior load="nf:Receipt_Start(View=$currentObject)"/>
+    <div class="page print-area" if="@IsFound">
+      <div class="between no-print"><a class="t-small a" on="page:Tracking(OrderLabel=$currentObject/OrderLabel)" href="/p/track/{OrderLabel}">← back to tracking</a><div class="row"><button class="btn btn-ghost btn-sm" on="nf:Receipt_Print"><i n="print" class="sm"/>Print receipt</button></div></div>
+      <raw tag="img" class="print-only print-logo" src="/assets/brand/logo-mono-black.png" alt="Git Pizza MxDev"/>
+      <div class="mt-16"><div class="t-micro c-muted">$ git show {CommitHash}</div><h1 class="t-h1 mt-8"><span class="c-green">commit {CommitHash}</span> <span class="c-muted t-h3">({OrderLabel})</span></h1>
+        <div class="t-small mt-8"><span>{AuthorText}</span><br/><span>{DateText}</span></div><div class="row mt-8"><span class="badge" dyn="@StatusClass"><span>●</span>{StatusLabel}</span><span class="t-small c-secondary">{StatusText}</span></div></div>
+      <div class="notice error mt-16" if="@IsCancelled"><i n="undo"/><div><strong>This order was rolled back.</strong> <span>{CancelText}</span></div></div>
+      <div class="det"><div class="stack-lg"><section class="panel"><div class="tablewrap"><div class="table lines" role="table" aria-label="Order lines"><div class="tr" role="row"><div class="th" role="columnheader">Module</div><div class="th num" role="columnheader">Qty</div><div class="th num" role="columnheader">Unit</div><div class="th num" role="columnheader">Total</div></div>
+            <list ds="mf:Receipt_ListLines(OrderLabel=$OrderLabel)"><div class="tr" role="row"><div class="td" role="cell"><div class="c-primary" style="font-weight:700">{ProductName}</div><div class="t-micro c-muted">{SubText}</div><raw tag="div" html="{ChoicesHtml}"/><div class="t-micro c-muted mt-8">Allergens: {AllergenText}</div></div><div class="td num" role="cell">{Quantity}</div><div class="td num" role="cell">{UnitPriceLabel}</div><div class="td num" role="cell">{LineTotalLabel}</div></div></list></div></div>
+          <div class="panel-pad"><div class="sum-row"><span class="lbl">Subtotal</span><span>{SubtotalLabel}</span></div>
+            <div class="sum-row discount" if="@HasDiscount"><span class="lbl">{DiscountTitle}</span><span>{DiscountLabel}</span></div>
+            <div class="sum-row" if="@IsDelivery"><span class="lbl">Delivery fee</span><span>{FeeLabel}</span></div>
+            <div class="sum-row"><span class="lbl">SALES_TAX (8.625%)</span><span>{TaxLabel}</span></div>
+            <div class="sum-row" if="@IsDelivery"><span class="lbl">{TipTitle}</span><span>{TipLabel}</span></div>
+            <div class="sum-total"><span class="t-label">TOTAL</span><span class="t-price-lg c-primary">{TotalLabel}</span></div><p class="t-micro c-muted mt-8" style="margin-bottom:0">Prices are a snapshot from the time of ordering and never change afterwards.</p></div></section></div>
+        <div class="stack-lg"><section class="panel panel-pad"><h2 class="section-label"><i n="payments"/>Payment</h2><div class="t-small"><span>{PaymentLabel}</span> · <span dyn="@PaymentClass">{PaymentState}</span></div><div class="t-micro c-muted mt-8">{TransactionText}</div><div class="t-micro c-muted" if="@PaidText != ''">{PaidText}</div><div class="t-micro c-warn" if="@RefundText != ''">{RefundText}</div></section>
+          <section class="panel panel-pad" if="@IsDelivery"><h2 class="section-label"><i n="local_shipping"/>Delivered to</h2><div class="t-small"><span>{AddressText}</span><br/><span>{CityText}</span></div><div class="t-micro c-muted mt-8" if="@DeliveryNotes != empty and @DeliveryNotes != ''">{DeliveryNotes}</div><div class="t-micro c-muted mt-8" if="@CourierText != ''">{CourierText}</div><div class="t-micro c-muted mt-8">Contact: {ContactPhone}</div></section>
+          <section class="panel panel-pad" if="not(@IsDelivery)"><h2 class="section-label"><i n="storefront"/>Pickup</h2><div class="t-small">Git Pizza MxDev — Mission Kitchen<br/>2140 Folsom Street, San Francisco, CA 94110</div><div class="t-micro c-muted mt-8">Contact: {ContactPhone}</div></section>
+          <section class="panel panel-pad"><h2 class="section-label"><i n="timeline"/>Status history</h2><div class="hist"><list ds="mf:Receipt_ListHistory(OrderLabel=$OrderLabel)"><div class="hist-row"><span class="ts">{TimeLabel}</span><span class="badge" dyn="@StatusClass" title="{StatusText}"><span>●</span>{StatusLabel}</span></div></list></div></section>
+          <section class="panel panel-pad t-micro c-muted">Git Pizza MxDev — Mission Kitchen · 2140 Folsom Street, San Francisco, CA 94110 · (415) 555-0142<br/>Demo receipt — no real payment was made.</section></div></div>
+      <p class="print-only t-small" style="margin-top:24px">Receipt — demo order. No real payment was taken. Not a tax invoice.</p>
+    </div>
+  </view>
+</page>
+</ui>

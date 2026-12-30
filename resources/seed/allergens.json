@@ -1,0 +1,16 @@
+[
+  {"Code":"GLUTEN","Caption":"Cereals containing gluten","SortOrder":1},
+  {"Code":"CRUSTACEANS","Caption":"Crustaceans","SortOrder":2},
+  {"Code":"EGGS","Caption":"Eggs","SortOrder":3},
+  {"Code":"FISH","Caption":"Fish","SortOrder":4},
+  {"Code":"PEANUTS","Caption":"Peanuts","SortOrder":5},
+  {"Code":"SOYBEANS","Caption":"Soybeans","SortOrder":6},
+  {"Code":"MILK","Caption":"Milk","SortOrder":7},
+  {"Code":"TREE_NUTS","Caption":"Tree nuts","SortOrder":8},
+  {"Code":"CELERY","Caption":"Celery","SortOrder":9},
+  {"Code":"MUSTARD","Caption":"Mustard","SortOrder":10},
+  {"Code":"SESAME","Caption":"Sesame","SortOrder":11},
+  {"Code":"SULPHITES","Caption":"Sulphur dioxide and sulphites","SortOrder":12},
+  {"Code":"LUPIN","Caption":"Lupin","SortOrder":13},
+  {"Code":"MOLLUSCS","Caption":"Molluscs","SortOrder":14}
+]

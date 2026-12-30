@@ -1,0 +1,22 @@
+# Findings
+
+Surprises met while building, and how each was verified.
+
+| # | Finding | How verified |
+|---|---|---|
+| 1 | The handover repository named on the stories page was not available to this session. The app is built from the stories and the prototype only; business-rule codes (BR-*) are cited where the stories quote them. | access request declined |
+| 2 | Data widgets are not allowed directly in a layout (CE6086), but a snippet holding them is. Header, sidebar and footer therefore live in snippets. | mxbuild on a probe page |
+| 3 | Pluggable widget builds stop at an interactive "update dependencies?" prompt when react differs from Mendix 11.18's version. `package.json` pins react 19.3.0 / react-native 0.88.0; build with stdin closed. | build hung, then passed |
+| 4 | The runtime's Jackson library is not on the compile classpath of Java actions. `com.mendix.thirdparty.org.json` is. | compile error, then passed |
+| 5 | Unit tests roll back after each test, so seed data must come from the startup microflow, not from a first test. | 6 of 9 tests failed until the seed moved to startup |
+| 6 | The prototype refers to `illustrations/no-results.png`, but its server answers with a web page instead of a picture. The screen shows the placeholder the prototype itself renders in that case. | inspected the downloaded file |
+| 7 | Without a licence the runtime allows six sessions. `mx.session.destroySession()` does nothing in the React client; only the real logout request frees a session. The browser tests sign out in a `finally` block. | session count in the database after passing and failing tests |
+| 8 | The parts of a page load at the same time, so the first requests of a new visitor may both create the session row. A Java action creates it in its own transaction, one at a time per user. | two rows for one user before, one after |
+| 9 | Quick presses in the configurator lost changes: two requests at a time each send their own copy of the view object. A small queue in `theme/web/js/app-frame.js` replays a press after the running request. | five presses with 300 ms latency give the right price |
+| 10 | An action pressed while offline disappears without any message in the client. A wrapper around `fetch` shows one. | journey US-287 |
+| 11 | Intervals pause while the connection is lost, so an interval cannot notice that it is back. The check retries on its own and sends an event. | journey US-287 |
+| 12 | Two answers that arrive together could open the confirmation twice. The view object is marked before the page opens. | journeys US-101 to US-110 |
+| 13 | Escape pressed right after a window opens came before the close action was ready and was lost. The `pageBehavior` widget now remembers it. | failed in two full test runs; 168 of 168 passed after the change. The cause was derived from the code, not caught in the act |
+| 14 | After opening a page the client puts the focus on the first link, which draws a focus ring nobody asked for. It is removed unless a key or the pointer was used just before. | pixel comparison |
+| 15 | Unit tests run without a current user, so `$currentUser/Name` is empty. `Session_Get` then uses one session named background. | 10 tests failed, then passed |
+| 16 | An anonymous user must not be able to pass the id of an unpublished product: `Item_Get` checks the status itself, because microflows here run without entity access. | security report |

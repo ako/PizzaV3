@@ -1,0 +1,248 @@
+mdl 1;
+-- The clockwork: how long steps take, and what happens when one ends (order-lifecycle 7, EP-10, EP-13).
+
+/** Length of the current step of an order at speed 1. */
+CREATE OR MODIFY MICROFLOW Simulation."Order_StepSeconds" ($Order: Ordering."CustomerOrder", $Status: Enumeration(Ordering."OrderStatus")) RETURNS Decimal AS $Seconds FOLDER 'Clock'
+BEGIN
+  RETURN if $Status = Ordering.OrderStatus.PAYMENT_PENDING then (if $Order/PaymentLabel = getCaption(Ordering.TestCard.AMEX_0005) then 10 else 3)
+    else if $Status = Ordering.OrderStatus.PAYMENT_FAILED then 600
+    else if $Status = Ordering.OrderStatus.QUEUED then 20
+    else if $Status = Ordering.OrderStatus.BAKING then 90
+    else if $Status = Ordering.OrderStatus.QA_CHECK then 30
+    else if $Status = Ordering.OrderStatus.READY_FOR_DISPATCH then 35
+    else if $Status = Ordering.OrderStatus.OUT_FOR_DELIVERY then round(60 + 40 * $Order/DistanceMiles)
+    else if $Status = Ordering.OrderStatus.READY_FOR_PICKUP then 90
+    else 0;
+END;
+
+/** Seconds that passed since a moment, on the clock of the simulation. */
+CREATE OR MODIFY MICROFLOW Simulation."Clock_Elapsed" ($Since: DateTime) RETURNS Decimal AS $Seconds FOLDER 'Clock'
+BEGIN
+  RETURN if $Since = empty then 0 else millisecondsBetween($Since, [%CurrentDateTime%]) div 1000 * @Simulation.SpeedFactor;
+END;
+
+/** "01:30" for a number of simulated seconds, shown at the current speed. */
+CREATE OR MODIFY MICROFLOW Simulation."Duration_Format" ($Seconds: Decimal) RETURNS String AS $Text FOLDER 'Clock'
+BEGIN
+  DECLARE $Real Integer = round(max(0, $Seconds) div @Simulation.SpeedFactor);
+  DECLARE $Rest Integer = $Real mod 60;
+  DECLARE $Minutes Integer = floor(($Real - $Rest) div 60);
+  RETURN (if $Minutes < 10 then '0' else '') + toString($Minutes) + ':' + (if $Rest < 10 then '0' else '') + toString($Rest);
+END;
+
+/** Remaining time and progress of an order, for the ETA and the progress bars (order-lifecycle 7.3, BR-SIM-16b). */
+CREATE OR MODIFY MICROFLOW Simulation."Order_Estimate" ($Order: Ordering."CustomerOrder") RETURNS Simulation."Estimate" AS $Estimate FOLDER 'Clock'
+BEGIN
+  DECLARE $Status Enumeration(Ordering."OrderStatus") = $Order/OrderStatus;
+  $Step = CALL MICROFLOW Simulation."Order_StepSeconds" (Order = $Order, Status = $Status);
+  $Elapsed = CALL MICROFLOW Simulation."Clock_Elapsed" (Since = if $Status = Ordering.OrderStatus.READY_FOR_DISPATCH then $Order/CourierAssignedAt else $Order/StatusSince);
+  DECLARE $Left Decimal = max(0, $Step - $Elapsed);
+  $Travel = CALL MICROFLOW Simulation."Order_StepSeconds" (Order = $Order, Status = Ordering.OrderStatus.OUT_FOR_DELIVERY);
+  DECLARE $Ready Decimal = if $Status = Ordering.OrderStatus.QUEUED then $Left + 120 else if $Status = Ordering.OrderStatus.BAKING then $Left + 30 else if $Status = Ordering.OrderStatus.QA_CHECK then $Left else 0;
+  DECLARE $AfterReady Decimal = if $Order/OrderType = Ordering.OrderType.PICKUP then 0
+    else if $Status = Ordering.OrderStatus.OUT_FOR_DELIVERY then $Left
+    else if $Status = Ordering.OrderStatus.READY_FOR_DISPATCH then $Left + $Travel
+    else 35 + $Travel;
+  DECLARE $Position Integer = 0;
+  @caption 'Waiting for an oven?'
+  IF $Status = Ordering.OrderStatus.QUEUED THEN
+    $Queue = CALL MICROFLOW Ordering."Order_QueuePosition" (Order = $Order);
+    SET $Position = $Queue;
+  END IF;
+  $Estimate = CREATE Simulation."Estimate" ("StepRemainingSeconds" = round($Left div @Simulation.SpeedFactor), "ReadySeconds" = round($Ready div @Simulation.SpeedFactor),
+    "RemainingSeconds" = if $Order/IsOpen then round(($Ready + $AfterReady) div @Simulation.SpeedFactor) else 0,
+    "ProgressPercent" = if $Step = 0 then 0 else floor(min(100, $Elapsed * 100 div $Step)), "QueuePosition" = $Position);
+  RETURN $Estimate;
+END;
+
+/** Moves one order on when its current step is over. Runs in a transaction of its own; the lock makes sure a guest action and the engine never act on the same state. */
+CREATE OR MODIFY MICROFLOW Simulation."Order_Advance" ($Order: Ordering."CustomerOrder") FOLDER 'Engine'
+BEGIN
+  $Step = CALL MICROFLOW Simulation."Order_StepSeconds" (Order = $Order, Status = $Order/OrderStatus);
+  $Elapsed = CALL MICROFLOW Simulation."Clock_Elapsed" (Since = $Order/StatusSince);
+  @caption 'Step still running?'
+  IF not($Order/IsOpen) or $Elapsed < $Step or $Order/OrderStatus = Ordering.OrderStatus.READY_FOR_DISPATCH or $Order/OrderStatus = Ordering.OrderStatus.OUT_FOR_DELIVERY THEN
+    RETURN;
+  END IF;
+  $Current = CALL MICROFLOW Ordering."Order_Lock" (OrderNumber = $Order/OrderNumber);
+  @caption 'Changed meanwhile?'
+  IF $Current = empty or $Current/OrderStatus != $Order/OrderStatus or $Current/StatusSince != $Order/StatusSince THEN
+    RETURN;
+  END IF;
+  CASE $Current/OrderStatus
+    WHEN PAYMENT_PENDING THEN
+      CALL MICROFLOW Simulation."Payment_Decide" (Order = $Current);
+    WHEN PAYMENT_FAILED THEN
+      CALL MICROFLOW Ordering."Order_Cancel" (Order = $Current, ActorType = Ordering.ActorType.SYSTEM, ActorName = 'system', Reason = 'Payment not completed in time', LogMessage = 'Payment window expired. Order rolled back.');
+    WHEN QUEUED THEN
+      CALL MICROFLOW Simulation."Kitchen_StartBaking" (Order = $Current);
+    WHEN BAKING THEN
+      CALL MICROFLOW Simulation."Kitchen_StartCheck" (Order = $Current);
+    WHEN QA_CHECK THEN
+      CALL MICROFLOW Simulation."Kitchen_Seal" (Order = $Current);
+    WHEN READY_FOR_PICKUP THEN
+      CALL MICROFLOW Simulation."Pickup_Complete" (Order = $Current);
+    WHEN (empty) THEN
+      LOG WARNING NODE 'Simulation' 'ORDER {1} has no status' WITH ({1} = $Current/OrderLabel);
+    WHEN READY_FOR_DISPATCH, OUT_FOR_DELIVERY, DELIVERED, PICKED_UP, CANCELLED THEN
+      LOG DEBUG NODE 'Simulation' 'ORDER {1} is not moved by the clock' WITH ({1} = $Current/OrderLabel);
+  END CASE;
+END;
+
+/** The simulated gateway answers: the outcome depends on the test card only, the random failure rate is 0 % (US-112, US-114). */
+CREATE OR MODIFY MICROFLOW Simulation."Payment_Decide" ($Order: Ordering."CustomerOrder") FOLDER 'Engine'
+BEGIN
+  CALL MICROFLOW Ordering."Payment_Settle" (Order = $Order);
+END;
+
+/** Puts the first order of the queue into an oven with a free slot (US-194). */
+CREATE OR MODIFY MICROFLOW Simulation."Kitchen_StartBaking" ($Order: Ordering."CustomerOrder") FOLDER 'Engine'
+BEGIN
+  $Position = CALL MICROFLOW Ordering."Order_QueuePosition" (Order = $Order);
+  IF $Position > 1 THEN
+    RETURN;
+  END IF;
+  RETRIEVE $Ovens FROM Simulation."Oven" WHERE IsOnline = true SORT BY Code ASC;
+  RETRIEVE $InOven FROM Ordering."CustomerOrder" WHERE IsOpen = true and OrderStatus = 'BAKING';
+  $Free = CREATE LIST OF Simulation."Oven";
+  LOOP $Oven IN $Ovens BEGIN
+    $Here = FILTER $InOven WHERE $currentObject/OvenCode = $Oven/Code;
+    $Used = COUNT $Here;
+    @caption 'Free slot?'
+    IF $Used < $Oven/SlotCount THEN
+      ADD $Oven TO $Free;
+    END IF;
+  END LOOP;
+  $Chosen = HEAD $Free;
+  @caption 'All ovens full?'
+  IF $Chosen = empty THEN
+    RETURN;
+  END IF;
+  CHANGE $Order ("OvenCode" = $Chosen/Code, "OvenName" = $Chosen/DisplayName);
+  CALL MICROFLOW Ordering."Order_ChangeStatus" (Order = $Order, NewStatus = Ordering.OrderStatus.BAKING, ActorType = Ordering.ActorType.SIMULATOR, ActorName = 'sim/kitchen-auto');
+  $Timer = CALL MICROFLOW Simulation."Duration_Format" (Seconds = 90);
+  CALL MICROFLOW Ordering."Order_Log" (Order = $Order, Tag = 'KITCHEN', Tone = Ordering.LogTone.KITCHEN, Message = 'Dough stretched, toppings injected.', IsCustomerVisible = true);
+  CALL MICROFLOW Ordering."Order_Log" (Order = $Order, Tag = 'OVEN', Tone = Ordering.LogTone.KITCHEN, IsCustomerVisible = true,
+    Message = 'Entered ' + $Chosen/Code + ' at ' + toString($Chosen/TargetTemperature) + '°F. Bake timer ' + $Timer + '.');
+END;
+
+/** Takes a baked order out of the oven and starts the quality check. */
+CREATE OR MODIFY MICROFLOW Simulation."Kitchen_StartCheck" ($Order: Ordering."CustomerOrder") FOLDER 'Engine'
+BEGIN
+  $Baked = CALL MICROFLOW Simulation."Duration_Format" (Seconds = 90);
+  CALL MICROFLOW Ordering."Order_ChangeStatus" (Order = $Order, NewStatus = Ordering.OrderStatus.QA_CHECK, ActorType = Ordering.ActorType.SIMULATOR, ActorName = 'sim/kitchen-auto');
+  CALL MICROFLOW Ordering."Order_Log" (Order = $Order, Tag = 'OVEN', Tone = Ordering.LogTone.KITCHEN, Message = 'Pulled from ' + $Order/OvenCode + ' after ' + $Baked + '.', IsCustomerVisible = true);
+  CALL MICROFLOW Ordering."Order_Log" (Order = $Order, Tag = 'QA', Tone = Ordering.LogTone.QUALITY, Message = 'Quality check started.', IsCustomerVisible = true);
+END;
+
+/** Quality check passed: a delivery waits for a courier, a pickup order goes to the counter. */
+CREATE OR MODIFY MICROFLOW Simulation."Kitchen_Seal" ($Order: Ordering."CustomerOrder") FOLDER 'Engine'
+BEGIN
+  CALL MICROFLOW Ordering."Order_Log" (Order = $Order, Tag = 'QA', Tone = Ordering.LogTone.QUALITY, IsCustomerVisible = false, Message = 'Checks ticked: toppings match, slices cut, box labelled.');
+  CALL MICROFLOW Ordering."Order_Log" (Order = $Order, Tag = 'QA', Tone = Ordering.LogTone.QUALITY, IsCustomerVisible = true,
+    Message = if $Order/SliceCount > 0 then 'Passed: ' + toString($Order/SliceCount) + ' slices, dips added, box sealed.' else 'Passed: box sealed.');
+  @caption 'Pickup?'
+  IF $Order/OrderType = Ordering.OrderType.PICKUP THEN
+    CALL MICROFLOW Ordering."Order_ChangeStatus" (Order = $Order, NewStatus = Ordering.OrderStatus.READY_FOR_PICKUP, ActorType = Ordering.ActorType.SIMULATOR, ActorName = 'sim/kitchen-auto');
+    CALL MICROFLOW Ordering."Order_Log" (Order = $Order, Tag = 'DEPLOY', Tone = Ordering.LogTone.SUCCESS, Message = 'Ready for pickup at the counter.', IsCustomerVisible = true);
+  ELSE
+    CALL MICROFLOW Ordering."Order_ChangeStatus" (Order = $Order, NewStatus = Ordering.OrderStatus.READY_FOR_DISPATCH, ActorType = Ordering.ActorType.SIMULATOR, ActorName = 'sim/kitchen-auto');
+    CALL MICROFLOW Ordering."Order_Log" (Order = $Order, Tag = 'ROUTER', Tone = Ordering.LogTone.INFO, Message = 'Waiting for courier…', IsCustomerVisible = true);
+  END IF;
+END;
+
+/** The simulated customer collects a pickup order (US-272). */
+CREATE OR MODIFY MICROFLOW Simulation."Pickup_Complete" ($Order: Ordering."CustomerOrder") FOLDER 'Engine'
+BEGIN
+  CALL MICROFLOW Ordering."Order_ChangeStatus" (Order = $Order, NewStatus = Ordering.OrderStatus.PICKED_UP, ActorType = Ordering.ActorType.SIMULATOR, ActorName = 'sim/pickup');
+  CALL MICROFLOW Ordering."Order_Log" (Order = $Order, Tag = 'DEPLOY', Tone = Ordering.LogTone.SUCCESS, Message = 'Picked up. Enjoy your build!', IsCustomerVisible = true);
+  CALL MICROFLOW Simulation."Event_Record" (EventType = Simulation.EventType.PICKUP_COMPLETED, Message = 'Picked up ' + $Order/OrderLabel);
+END;
+
+CREATE OR MODIFY MICROFLOW Simulation."Event_Record" ($EventType: Enumeration(Simulation."EventType"), $Message: String) FOLDER 'Engine'
+BEGIN
+  $Event = CREATE Simulation."SimEvent" ("EventType" = $EventType, "Message" = $Message, "HappenedAt" = [%CurrentDateTime%]) COMMIT;
+END;
+
+/** Changes the status of a courier and writes the server log line of LITE-CFG-05. */
+CREATE OR MODIFY MICROFLOW Simulation."Courier_ChangeStatus" ($Courier: Simulation."Courier", $NewStatus: Enumeration(Simulation."CourierStatus")) FOLDER 'Couriers'
+BEGIN
+  DECLARE $OldStatus Enumeration(Simulation."CourierStatus") = $Courier/CourierStatus;
+  CHANGE $Courier ("CourierStatus" = $NewStatus, "StatusSince" = [%CurrentDateTime%]) COMMIT;
+  LOG INFO NODE 'Simulation' 'COURIER {1} {2} -> {3}{4}' WITH ({1} = $Courier/Code, {2} = getKey($OldStatus), {3} = getKey($NewStatus),
+    {4} = if $Courier/OrderNumber > 0 then ' order=MX-' + toString($Courier/OrderNumber) else '');
+END;
+
+/** Sends the courier that has been available longest to the order that has been ready longest (US-247). One pair per call; true when there was one. */
+CREATE OR MODIFY MICROFLOW Simulation."Courier_Dispatch" () RETURNS Boolean AS $IsDispatched FOLDER 'Couriers'
+BEGIN
+  RETRIEVE $Waiting FROM Ordering."CustomerOrder" WHERE IsOpen = true and OrderStatus = 'READY_FOR_DISPATCH' and CourierCode = empty SORT BY ReadyAt ASC FIRST;
+  RETRIEVE $Courier FROM Simulation."Courier" WHERE CourierStatus = 'AVAILABLE' SORT BY StatusSince ASC FIRST;
+  @caption 'Nothing to pair?'
+  IF $Waiting = empty or $Courier = empty THEN
+    RETURN false;
+  END IF;
+  $Order = CALL MICROFLOW Ordering."Order_Lock" (OrderNumber = $Waiting/OrderNumber);
+  CHANGE $Courier ("OrderNumber" = $Order/OrderNumber, "DistanceMiles" = $Order/DistanceMiles);
+  CALL MICROFLOW Simulation."Courier_ChangeStatus" (Courier = $Courier, NewStatus = Simulation.CourierStatus.TO_STORE);
+  CHANGE $Order ("CourierCode" = $Courier/Code, "CourierHandle" = $Courier/Handle, "CourierName" = $Courier/FullName, "CourierVehicle" = $Courier/Vehicle, "CourierPlate" = $Courier/Plate,
+    "CourierAssignedAt" = [%CurrentDateTime%]) COMMIT;
+  $Arrival = CALL MICROFLOW Simulation."Duration_Format" (Seconds = 30);
+  CALL MICROFLOW Ordering."Order_Log" (Order = $Order, Tag = 'ROUTER', Tone = Ordering.LogTone.INFO, IsCustomerVisible = true,
+    Message = 'Courier ' + $Courier/Handle + ' assigned, arriving at the kitchen in ' + $Arrival + '.');
+  RETURN true;
+END;
+
+/** Drives one courier: to the store, handover, to the customer and back (US-247). */
+CREATE OR MODIFY MICROFLOW Simulation."Courier_Advance" ($Courier: Simulation."Courier") FOLDER 'Couriers'
+BEGIN
+  $Elapsed = CALL MICROFLOW Simulation."Clock_Elapsed" (Since = $Courier/StatusSince);
+  DECLARE $Trip Decimal = round(60 + 40 * $Courier/DistanceMiles);
+  @caption 'Reached the store?'
+  IF $Courier/CourierStatus = Simulation.CourierStatus.TO_STORE and $Elapsed >= 30 THEN
+    CALL MICROFLOW Simulation."Courier_ChangeStatus" (Courier = $Courier, NewStatus = Simulation.CourierStatus.AT_STORE);
+  ELSIF $Courier/CourierStatus = Simulation.CourierStatus.AT_STORE and $Elapsed >= 5 THEN
+    CALL MICROFLOW Simulation."Courier_ChangeStatus" (Courier = $Courier, NewStatus = Simulation.CourierStatus.DELIVERING);
+    $Order = CALL MICROFLOW Ordering."Order_Lock" (OrderNumber = $Courier/OrderNumber);
+    IF $Order != empty THEN
+      CALL MICROFLOW Ordering."Order_ChangeStatus" (Order = $Order, NewStatus = Ordering.OrderStatus.OUT_FOR_DELIVERY, ActorType = Ordering.ActorType.SIMULATOR, ActorName = 'sim/auto-dispatch');
+      CALL MICROFLOW Ordering."Order_Log" (Order = $Order, Tag = 'ROUTER', Tone = Ordering.LogTone.INFO, Message = 'Handed over to ' + $Courier/Handle + '.', IsCustomerVisible = true);
+      CALL MICROFLOW Ordering."Order_Log" (Order = $Order, Tag = 'COURIER', Tone = Ordering.LogTone.INFO, IsCustomerVisible = true,
+        Message = 'On the way. Distance ' + formatDecimal($Order/DistanceMiles, '0.0', 'en_US') + ' mi.');
+    END IF;
+  ELSIF $Courier/CourierStatus = Simulation.CourierStatus.DELIVERING and $Elapsed >= $Trip THEN
+    $Delivered = CALL MICROFLOW Ordering."Order_Lock" (OrderNumber = $Courier/OrderNumber);
+    IF $Delivered != empty THEN
+      CALL MICROFLOW Ordering."Order_ChangeStatus" (Order = $Delivered, NewStatus = Ordering.OrderStatus.DELIVERED, ActorType = Ordering.ActorType.SIMULATOR, ActorName = 'sim/courier');
+      CALL MICROFLOW Ordering."Order_Log" (Order = $Delivered, Tag = 'DEPLOY', Tone = Ordering.LogTone.SUCCESS, Message = 'Delivered. Enjoy your build!', IsCustomerVisible = true);
+    END IF;
+    CALL MICROFLOW Simulation."Courier_ChangeStatus" (Courier = $Courier, NewStatus = Simulation.CourierStatus.RETURNING);
+  ELSIF $Courier/CourierStatus = Simulation.CourierStatus.RETURNING and $Elapsed >= $Trip THEN
+    CHANGE $Courier ("OrderNumber" = 0, "DistanceMiles" = 0);
+    CALL MICROFLOW Simulation."Courier_ChangeStatus" (Courier = $Courier, NewStatus = Simulation.CourierStatus.AVAILABLE);
+  END IF;
+END;
+
+/** Key figures of the home page (US-023, BR-MENU-17, BR-SIM-16d). */
+CREATE OR MODIFY MICROFLOW Simulation."Kitchen_GetStatus" () RETURNS Simulation."KitchenStatus" AS $Status FOLDER 'Clock'
+BEGIN
+  $Today = CALL JAVA ACTION Ordering."StoreTime_StartOfDay" ();
+  RETRIEVE $Completed FROM Ordering."CustomerOrder" WHERE CompletedAt >= $Today;
+  $CompletedCount = COUNT $Completed;
+  $TotalSeconds = SUM $Completed OF secondsBetween($currentObject/PaidAt, $currentObject/CompletedAt);
+  RETRIEVE $Ovens FROM Simulation."Oven";
+  $Online = FILTER $Ovens WHERE $currentObject/IsOnline;
+  $OvenCount = COUNT $Ovens;
+  $OnlineCount = COUNT $Online;
+  $SlotCount = SUM $Online OF $currentObject/SlotCount;
+  RETRIEVE $Baking FROM Ordering."CustomerOrder" WHERE IsOpen = true and OrderStatus = 'BAKING';
+  $Busy = COUNT $Baking;
+  RETRIEVE $Couriers FROM Simulation."Courier";
+  $OnDuty = FILTER $Couriers WHERE $currentObject/CourierStatus != Simulation.CourierStatus.OFF_DUTY;
+  $CourierCount = COUNT $Couriers;
+  $OnDutyCount = COUNT $OnDuty;
+  $Status = CREATE Simulation."KitchenStatus" ("CompletedToday" = $CompletedCount, "AverageSeconds" = if $CompletedCount = 0 then empty else round($TotalSeconds div $CompletedCount),
+    "BusySlots" = $Busy, "SlotCount" = round($SlotCount), "LoadPercent" = if $SlotCount = 0 then 0 else round($Busy * 100 div $SlotCount), "OvensOnline" = $OnlineCount, "OvenCount" = $OvenCount,
+    "CouriersOnDuty" = $OnDutyCount, "CourierCount" = $CourierCount);
+  RETURN $Status;
+END;

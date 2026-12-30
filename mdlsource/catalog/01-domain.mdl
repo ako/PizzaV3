@@ -1,0 +1,204 @@
+mdl 1;
+-- Catalog: everything the store sells, plus the rules that price and check one configured product.
+CREATE MODULE IF NOT EXISTS Catalog;
+ALTER MODULE Catalog SET DOCUMENTATION 'The menu: products, pizza options, ingredients, allergens, coupons and delivery zones, and the pricing of a build.';
+CREATE OR MODIFY MODULE ROLE Catalog."Guest" DESCRIPTION 'Anonymous visitor: reads the published menu';
+CREATE OR MODIFY MODULE ROLE Catalog."Administrator" DESCRIPTION 'Technical account: may read the data for support, without contact data and secrets';
+
+/** The four categories of the menu, in the order of the tabs. */
+CREATE OR MODIFY ENUMERATION Catalog."MenuCategory" ( "PIZZAS" 'Pizzas', "SIDES" 'Sides & Dips', "DRINKS" 'Drinks', "DESSERTS" 'Desserts' );
+/** Pizza sizes; REGULAR is the only size of everything that is not a pizza. */
+CREATE OR MODIFY ENUMERATION Catalog."ItemSize" ( "SMALL" 'Small 10"', "MEDIUM" 'Medium 12"', "LARGE" 'Large 14"', "REGULAR" 'Regular' );
+/** How hot a product is. */
+CREATE OR MODIFY ENUMERATION Catalog."SpiceLevel" ( "NONE" 'None', "MILD" 'Mild', "MEDIUM" 'Medium', "HOT" 'Hot' );
+/** The groups of choices in the configurator. */
+CREATE OR MODIFY ENUMERATION Catalog."OptionGroup" ( "CRUST" 'Crust', "SAUCE" 'Sauce', "CHEESE" 'Cheese', "EXTRA" 'Extra topping' );
+/** How a surcharge depends on the size: flat, or a standard or premium amount per size. */
+CREATE OR MODIFY ENUMERATION Catalog."PriceClass" ( "FLAT" 'Flat', "STANDARD" 'Standard', "PREMIUM" 'Premium' );
+/** Only PUBLISHED products reach a visitor. */
+CREATE OR MODIFY ENUMERATION Catalog."ProductStatus" ( "DRAFT" 'Draft', "PUBLISHED" 'Published', "ARCHIVED" 'Archived' );
+/** What a coupon does to the price. */
+CREATE OR MODIFY ENUMERATION Catalog."CouponType" ( "PERCENT" 'Percentage', "FREE_DELIVERY" 'Free delivery' );
+
+/** One of the 14 EU allergens, in the order of the regulation. */
+CREATE OR MODIFY PERSISTENT ENTITY Catalog."Allergen" (
+  "Code": String(20) NOT NULL ERROR MESSAGE 'Code is required.' UNIQUE ERROR MESSAGE 'Code is already in use.',
+  "Caption": String(60) NOT NULL ERROR MESSAGE 'Caption is required.',
+  "SortOrder": Integer DEFAULT 0
+);
+/** Kitchen ingredient. AllergenCodes is a comma-delimited list with outer commas (",MILK,EGGS,"). */
+CREATE OR MODIFY PERSISTENT ENTITY Catalog."Ingredient" (
+  "Code": String(40) NOT NULL ERROR MESSAGE 'Code is required.' UNIQUE ERROR MESSAGE 'Code is already in use.',
+  "Name": String(80) NOT NULL ERROR MESSAGE 'Name is required.',
+  "AllergenCodes": String(200) DEFAULT ',',
+  "IsVegetarian": Boolean DEFAULT false,
+  "IsVegan": Boolean DEFAULT false,
+  "IsInStock": Boolean DEFAULT true
+);
+/** Something a guest can choose on a pizza: crust, sauce, cheese or extra topping. */
+CREATE OR MODIFY PERSISTENT ENTITY Catalog."PizzaOption" (
+  "Code": String(10) NOT NULL ERROR MESSAGE 'Code is required.' UNIQUE ERROR MESSAGE 'Code is already in use.',
+  "OptionKey": String(40) NOT NULL ERROR MESSAGE 'OptionKey is required.',
+  "Name": String(80) NOT NULL ERROR MESSAGE 'Name is required.',
+  "OptionGroup": Enumeration(Catalog."OptionGroup"),
+  "Description": String(200),
+  "VersionTag": String(40),
+  "PriceClass": Enumeration(Catalog."PriceClass") DEFAULT 'FLAT',
+  "PriceSmall": Decimal DEFAULT 0,
+  "PriceMedium": Decimal DEFAULT 0,
+  "PriceLarge": Decimal DEFAULT 0,
+  "AllowsSmall": Boolean DEFAULT true,
+  "AllowsMedium": Boolean DEFAULT true,
+  "AllowsLarge": Boolean DEFAULT true,
+  "IsActive": Boolean DEFAULT true
+);
+/** Menu item. The attributes from IsOrderable on are derived from recipe and stock by Product_RefreshDerived. */
+CREATE OR MODIFY PERSISTENT ENTITY Catalog."Product" (
+  "Code": String(10) NOT NULL ERROR MESSAGE 'Code is required.' UNIQUE ERROR MESSAGE 'Code is already in use.',
+  "Name": String(80) NOT NULL ERROR MESSAGE 'Name is required.',
+  "RealName": String(80),
+  "ModuleKey": String(60) UNIQUE,
+  "VersionTag": String(20),
+  "Category": Enumeration(Catalog."MenuCategory"),
+  "Status": Enumeration(Catalog."ProductStatus") DEFAULT 'DRAFT',
+  "ShortDescription": String(300),
+  "Description": String(1000),
+  "ImageFile": String(80),
+  "AltText": String(200),
+  "Spice": Enumeration(Catalog."SpiceLevel") DEFAULT 'NONE',
+  "IsClassic": Boolean DEFAULT false,
+  "IsBestSeller": Boolean DEFAULT false,
+  "IsNewRelease": Boolean DEFAULT false,
+  "IsChefPick": Boolean DEFAULT false,
+  "IsFeatured": Boolean DEFAULT false,
+  "IsSoldOut": Boolean DEFAULT false,
+  "SortOrder": Integer DEFAULT 0,
+  "Serving": String(80),
+  "Caffeine": String(20),
+  "PriceSmall": Decimal,
+  "PriceMedium": Decimal,
+  "PriceLarge": Decimal,
+  "PriceRegular": Decimal,
+  "KcalSmall": Integer,
+  "KcalMedium": Integer,
+  "KcalLarge": Integer,
+  "KcalRegular": Integer,
+  "CrustSelectable": Boolean DEFAULT false,
+  "MaxExtras": Integer DEFAULT 0,
+  "DefaultCrustCode": String(10),
+  "DefaultSauceCode": String(10),
+  "DefaultCheeseCode": String(10),
+  "AllergenCodes": String(1000) DEFAULT ',',
+  "IsVegetarian": Boolean DEFAULT false,
+  "IsVegan": Boolean DEFAULT false,
+  "IsOrderable": Boolean DEFAULT true,
+  "DefaultRemovedCodes": String(200) DEFAULT ',',
+  "AllergenText": String(400),
+  "CardPriceLabel": String(40),
+  "FileName": String(80),
+  "SearchText": String(2000),
+  "SnippetHtml": String(4000),
+  "SnippetLabel": String(1000)
+) INDEX ("Category", "SortOrder");
+/** One ingredient of a pizza's default recipe. */
+CREATE OR MODIFY PERSISTENT ENTITY Catalog."RecipeItem" ( "Position": Integer DEFAULT 0, "IsRemovable": Boolean DEFAULT false, "IsFinish": Boolean DEFAULT false );
+/** A discount code: a percentage off the subtotal or free delivery, with its period and conditions. */
+CREATE OR MODIFY PERSISTENT ENTITY Catalog."Coupon" (
+  "Code": String(30) NOT NULL ERROR MESSAGE 'Code is required.' UNIQUE ERROR MESSAGE 'Code is already in use.',
+  "Description": String(200),
+  "CouponType": Enumeration(Catalog."CouponType"),
+  "PercentOff": Decimal DEFAULT 0,
+  "MaxDiscount": Decimal,
+  "MinSubtotal": Decimal DEFAULT 0,
+  "ValidUntil": DateTime,
+  "IsDeliveryOnly": Boolean DEFAULT false
+);
+/** A ZIP code the store delivers to. */
+CREATE OR MODIFY PERSISTENT ENTITY Catalog."DeliveryZone" (
+  "Code": String(5) NOT NULL ERROR MESSAGE 'Code is required.' UNIQUE ERROR MESSAGE 'Code is already in use.',
+  "Name": String(80) NOT NULL ERROR MESSAGE 'Name is required.',
+  "DistanceMiles": Decimal DEFAULT 0,
+  "SortOrder": Integer DEFAULT 0,
+  "IsActive": Boolean DEFAULT true
+);
+CREATE OR MODIFY ASSOCIATION Catalog."PizzaOption_Ingredient" FROM Catalog."PizzaOption" TO Catalog."Ingredient" ON DELETE SET NULL;
+CREATE OR MODIFY ASSOCIATION Catalog."RecipeItem_Ingredient" FROM Catalog."RecipeItem" TO Catalog."Ingredient" ON DELETE CASCADE;
+CREATE OR MODIFY ASSOCIATION Catalog."RecipeItem_Product" FROM Catalog."RecipeItem" TO Catalog."Product" ON DELETE CASCADE;
+
+/** Recipe lines with their ingredient facts, one flat row each. */
+CREATE OR MODIFY VIEW ENTITY Catalog."RecipeView" (
+  "ProductCode": String(10), "ItemPosition": Integer, "IsRemovable": Boolean, "IsFinish": Boolean, "IngredientCode": String(40), "Name": String(80),
+  "AllergenCodes": String(200), "IsVegetarian": Boolean, "IsVegan": Boolean, "IsInStock": Boolean
+) AS (
+  select p.Code as ProductCode, r.Position as ItemPosition, r.IsRemovable as IsRemovable, r.IsFinish as IsFinish, i.Code as IngredientCode, i.Name as Name,
+         i.AllergenCodes as AllergenCodes, i.IsVegetarian as IsVegetarian, i.IsVegan as IsVegan, i.IsInStock as IsInStock
+  from Catalog.RecipeItem as r
+  join r/Catalog.RecipeItem_Product/Catalog.Product as p
+  join r/Catalog.RecipeItem_Ingredient/Catalog.Ingredient as i
+);
+/** Options with the facts of the ingredient behind them; "no sauce" and "no cheese" have none. */
+CREATE OR MODIFY VIEW ENTITY Catalog."OptionView" (
+  "Code": String(10), "OptionKey": String(40), "Name": String(80), "OptionGroup": Enumeration(Catalog."OptionGroup"), "Description": String(200),
+  "VersionTag": String(40), "PriceSmall": Decimal, "PriceMedium": Decimal, "PriceLarge": Decimal,
+  "AllowsSmall": Boolean, "AllowsMedium": Boolean, "AllowsLarge": Boolean, "IsActive": Boolean,
+  "IngredientCode": String(40), "AllergenCodes": String(200), "IsVegetarian": Boolean, "IsVegan": Boolean, "IsInStock": Boolean
+) AS (
+  select o.Code as Code, o.OptionKey as OptionKey, o.Name as Name, o.OptionGroup as OptionGroup, o.Description as Description,
+         o.VersionTag as VersionTag, o.PriceSmall as PriceSmall, o.PriceMedium as PriceMedium, o.PriceLarge as PriceLarge,
+         o.AllowsSmall as AllowsSmall, o.AllowsMedium as AllowsMedium, o.AllowsLarge as AllowsLarge, o.IsActive as IsActive,
+         i.Code as IngredientCode, i.AllergenCodes as AllergenCodes, i.IsVegetarian as IsVegetarian, i.IsVegan as IsVegan, i.IsInStock as IsInStock
+  from Catalog.PizzaOption as o
+  left join o/Catalog.PizzaOption_Ingredient/Catalog.Ingredient as i
+);
+
+/** One configured product: the first block is the choice, the rest is calculated by Build_Recalculate. Code lists carry outer commas. */
+CREATE OR MODIFY NON-PERSISTENT ENTITY Catalog."Build" (
+  "ProductCode": String(10),
+  "Size": Enumeration(Catalog."ItemSize"),
+  "CrustCode": String(10),
+  "SauceCode": String(10),
+  "CheeseCode": String(10),
+  "ExtraCodes": String(200) DEFAULT ',',
+  "RemovedCodes": String(200) DEFAULT ',',
+  "Quantity": Integer DEFAULT 1,
+  "ProductName": String(80),
+  "RealName": String(80),
+  "ModuleKey": String(60),
+  "VersionTag": String(20),
+  "Category": Enumeration(Catalog."MenuCategory"),
+  "ImageFile": String(80),
+  "AltText": String(200),
+  "Serving": String(80),
+  "BasePrice": Decimal DEFAULT 0,
+  "UnitPrice": Decimal DEFAULT 0,
+  "LineTotal": Decimal DEFAULT 0,
+  "ConfigKey": String(500),
+  "Modifiers": String(1000),
+  "AllergenCodes": String(1000),
+  "AllergenText": String(400),
+  "IsVegetarian": Boolean DEFAULT false,
+  "IsVegan": Boolean DEFAULT false,
+  "IsOrderable": Boolean DEFAULT false,
+  "IsAvailable": Boolean DEFAULT false,
+  "ExtraCount": Integer DEFAULT 0,
+  "MaxExtras": Integer DEFAULT 0
+);
+/** One row of the price breakdown of a build. */
+CREATE OR MODIFY NON-PERSISTENT ENTITY Catalog."PriceRow" (
+  "Position": Integer DEFAULT 0, "Label": String(120), "Kind": String(20), "Amount": Decimal DEFAULT 0, "IsDefault": Boolean DEFAULT false, "AmountLabel": String(20)
+);
+
+/** Highest quantity of one configuration in the cart. */
+CREATE OR MODIFY CONSTANT Catalog."MaxQuantityPerLine" ( Type: Integer, DefaultValue: 10 );
+
+GRANT READ * ON ENTITY Catalog."Product" TO Catalog."Guest" WHERE [Status = 'PUBLISHED'];
+GRANT READ * ON ENTITY Catalog."PriceRow" TO Catalog."Guest";
+
+-- Read-only support access. Contact data, tokens and session keys are left out on purpose; everything changes through microflows only.
+GRANT READ * ON ENTITY Catalog."Allergen" TO Catalog."Administrator";
+GRANT READ * ON ENTITY Catalog."Coupon" TO Catalog."Administrator";
+GRANT READ * ON ENTITY Catalog."DeliveryZone" TO Catalog."Administrator";
+GRANT READ * ON ENTITY Catalog."Ingredient" TO Catalog."Administrator";
+GRANT READ * ON ENTITY Catalog."PizzaOption" TO Catalog."Administrator";
+GRANT READ * ON ENTITY Catalog."Product" TO Catalog."Administrator";
+GRANT READ * ON ENTITY Catalog."RecipeItem" TO Catalog."Administrator";

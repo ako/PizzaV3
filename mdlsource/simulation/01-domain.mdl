@@ -1,0 +1,75 @@
+mdl 1;
+-- Simulation: kitchen, couriers, simulated customers and the demo reset. Nobody operates it; the engine ticks once a second.
+CREATE MODULE IF NOT EXISTS Simulation;
+ALTER MODULE Simulation SET DOCUMENTATION 'The simulated world behind an order: kitchen, couriers, other customers, and the reset of the demo data.';
+CREATE OR MODIFY MODULE ROLE Simulation."Guest" DESCRIPTION 'Anonymous visitor: has no access of its own to the simulation';
+CREATE OR MODIFY MODULE ROLE Simulation."Administrator" DESCRIPTION 'Technical account: may read the data for support, without contact data and secrets';
+
+/** Where a courier is in a trip. */
+CREATE OR MODIFY ENUMERATION Simulation."CourierStatus" (
+  "AVAILABLE" 'Available', "TO_STORE" 'On the way to the store', "AT_STORE" 'At the store', "DELIVERING" 'On the way to the customer', "RETURNING" 'Returning', "OFF_DUTY" 'Off duty' );
+/** Kinds of events the simulation records. */
+CREATE OR MODIFY ENUMERATION Simulation."EventType" ( "ORDER_SPAWNED" 'Order spawned', "PICKUP_COMPLETED" 'Pickup completed', "HOUSEKEEPING" 'Housekeeping', "RESET" 'Reset' );
+
+/** A pizza oven and how many pizzas it holds at once. */
+CREATE OR MODIFY PERSISTENT ENTITY Simulation."Oven" (
+  "Code": String(20) NOT NULL ERROR MESSAGE 'Code is required.' UNIQUE ERROR MESSAGE 'Code is already in use.', "DisplayName": String(40), "TargetTemperature": Integer DEFAULT 850, "SlotCount": Integer DEFAULT 3, "IsOnline": Boolean DEFAULT true
+);
+/** A simulated courier with the trip it is on. */
+CREATE OR MODIFY PERSISTENT ENTITY Simulation."Courier" (
+  "Code": String(10) NOT NULL ERROR MESSAGE 'Code is required.' UNIQUE ERROR MESSAGE 'Code is already in use.', "Handle": String(40), "FullName": String(60), "Vehicle": String(20), "Plate": String(20),
+  "CourierStatus": Enumeration(Simulation."CourierStatus") DEFAULT 'AVAILABLE', "StatusSince": DateTime, "OrderNumber": Integer DEFAULT 0, "DistanceMiles": Decimal DEFAULT 0
+);
+/** Fictional customer of the traffic generator. */
+CREATE OR MODIFY PERSISTENT ENTITY Simulation."SimCustomer" (
+  "FullName": String(80), "Email": String(120), "Phone": String(20), "AddressLine1": String(80), "AddressLine2": String(80), "ZipCode": String(5)
+);
+/** Single row with the clocks of the engine and the last reset. */
+CREATE OR MODIFY PERSISTENT ENTITY Simulation."SimState" (
+  "LastResetAt": DateTime, "LastResetBy": String(20), "ResetCount": Integer DEFAULT 0, "NextResetAt": DateTime, "NextSpawnAt": DateTime, "NextHousekeepingAt": DateTime
+);
+/** What the simulation did: spawned orders, pickups, housekeeping and resets. */
+CREATE OR MODIFY PERSISTENT ENTITY Simulation."SimEvent" ( "EventType": Enumeration(Simulation."EventType"), "Message": String(200), "HappenedAt": DateTime ) INDEX ("HappenedAt");
+
+/** Where an order stands in time: what is left until it is ready or done, and the progress of the current step. */
+CREATE OR MODIFY NON-PERSISTENT ENTITY Simulation."Estimate" (
+  "RemainingSeconds": Integer DEFAULT 0, "ReadySeconds": Integer DEFAULT 0, "StepRemainingSeconds": Integer DEFAULT 0, "ProgressPercent": Integer DEFAULT 0, "QueuePosition": Integer DEFAULT 0
+);
+/** The four key figures of the home page; aggregates only, no order behind them leaves the server (LITE-SEC-02). */
+CREATE OR MODIFY NON-PERSISTENT ENTITY Simulation."KitchenStatus" (
+  "CompletedToday": Integer DEFAULT 0, "AverageSeconds": Integer, "BusySlots": Integer DEFAULT 0, "SlotCount": Integer DEFAULT 0, "LoadPercent": Integer DEFAULT 0,
+  "OvensOnline": Integer DEFAULT 0, "OvenCount": Integer DEFAULT 0, "CouriersOnDuty": Integer DEFAULT 0, "CourierCount": Integer DEFAULT 0
+);
+/** Header of a seed order as it stands in resources/seed/orders.json. Minutes and seconds are offsets relative to the reset. */
+CREATE OR MODIFY NON-PERSISTENT ENTITY Simulation."SeedOrder" (
+  "OrderNumber": Integer, "CommitHash": String(7), "OrderSource": Enumeration(Ordering."OrderSource"), "OrderType": Enumeration(Ordering."OrderType"),
+  "OrderStatus": Enumeration(Ordering."OrderStatus"), "PlacedAt": DateTime, "SecondsAgo": Integer DEFAULT 0, "TodayIndex": Integer DEFAULT 0, "PipelineSeconds": Integer DEFAULT 307, "StepSeconds": Integer DEFAULT 0,
+  "ContactName": String(80), "ContactEmail": String(120), "ContactPhone": String(20), "AddressLine1": String(80), "AddressLine2": String(80), "ZipCode": String(5), "DeliveryNotes": String(140),
+  "TipPercent": Integer DEFAULT 15, "PaymentMethod": Enumeration(Ordering."PaymentMethod"), "TestCard": Enumeration(Ordering."TestCard"),
+  "CancelledBy": Enumeration(Ordering."ActorType"), "CancelReason": String(200), "OvenCode": String(20), "CourierCode": String(10)
+);
+/** Line of a seed order as it stands in resources/seed/orderlines.json. */
+CREATE OR MODIFY NON-PERSISTENT ENTITY Simulation."SeedLine" (
+  "OrderNumber": Integer, "ProductCode": String(10), "Size": Enumeration(Catalog."ItemSize"), "Quantity": Integer DEFAULT 1,
+  "CrustCode": String(10), "SauceCode": String(10), "CheeseCode": String(10), "ExtraCodes": String(200) DEFAULT ',', "RemovedCodes": String(200) DEFAULT ','
+);
+
+/** Speed of the simulated world: 1 is real time, 10 is ten times faster. */
+CREATE OR MODIFY CONSTANT Simulation."SpeedFactor" ( Type: Decimal, DefaultValue: 1 );
+/** true replaces all demo data by the seed at every start. */
+CREATE OR MODIFY CONSTANT Simulation."ResetOnStartup" ( Type: Boolean, DefaultValue: false );
+/** false stops the clock, for tests that need a world that stands still. */
+CREATE OR MODIFY CONSTANT Simulation."EngineEnabled" ( Type: Boolean, DefaultValue: true );
+/** Average seconds between two simulated orders. */
+CREATE OR MODIFY CONSTANT Simulation."TrafficIntervalSeconds" ( Type: Integer, DefaultValue: 120 );
+/** Open simulated orders above which no new ones are created. */
+CREATE OR MODIFY CONSTANT Simulation."MaxOpenSimulatedOrders" ( Type: Integer, DefaultValue: 8 );
+/** Hours a finished order is kept before housekeeping removes it. */
+CREATE OR MODIFY CONSTANT Simulation."RetentionHours" ( Type: Integer, DefaultValue: 24 );
+
+-- Read-only support access. Contact data, tokens and session keys are left out on purpose; everything changes through microflows only.
+GRANT READ * ON ENTITY Simulation."Oven" TO Simulation."Administrator";
+GRANT READ * ON ENTITY Simulation."Courier" TO Simulation."Administrator";
+GRANT READ ("ZipCode") ON ENTITY Simulation."SimCustomer" TO Simulation."Administrator";
+GRANT READ * ON ENTITY Simulation."SimState" TO Simulation."Administrator";
+GRANT READ * ON ENTITY Simulation."SimEvent" TO Simulation."Administrator";

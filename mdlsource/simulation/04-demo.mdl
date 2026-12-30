@@ -1,0 +1,362 @@
+mdl 1;
+-- Demo reset, seed orders, engine and startup (US-270).
+
+/** Start of the engine: a background thread that ticks once a second. Every order, courier and job gets its own transaction, so one failure never stops or half-finishes another. */
+CREATE OR MODIFY JAVA ACTION Simulation."Engine_Start" FOLDER 'Engine' () RETURNS Boolean
+AS $$
+import com.mendix.systemwideinterfaces.core.IMendixObject;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import com.mendix.logging.ILogNode;
+stopPrevious();
+ScheduledExecutorService engine = Executors.newSingleThreadScheduledExecutor(task -> {
+	Thread thread = new Thread(task, "git-pizza-engine");
+	thread.setDaemon(true);
+	return thread;
+});
+System.getProperties().put(REGISTRY_KEY, engine);
+engine.scheduleWithFixedDelay(Engine_Start::tick, 1, 1, TimeUnit.SECONDS);
+return true;
+$$
+EXTRA CODE $$
+private static final String REGISTRY_KEY = "com.gitpizza.simulation.engine";
+private static final ILogNode LOG = Core.getLogger("Simulation");
+
+/** A model reload starts the app again in the same process; the engine of the previous version must not keep running next to the new one. */
+private static void stopPrevious() {
+	Object previous = System.getProperties().remove(REGISTRY_KEY);
+	if (previous instanceof ScheduledExecutorService) {
+		((ScheduledExecutorService) previous).shutdownNow();
+	}
+}
+
+private static void tick() {
+	forEach("//Ordering.CustomerOrder[IsOpen = true()]", "QueuedAt", "Simulation.Order_Advance", "Order");
+	forEach("//Simulation.Courier[CourierStatus != 'AVAILABLE' and CourierStatus != 'OFF_DUTY']", "Code", "Simulation.Courier_Advance", "Courier");
+	while (Boolean.TRUE.equals(run("Simulation.Courier_Dispatch", null, null))) {
+		// one pair of order and courier per transaction
+	}
+	run("Simulation.Traffic_Spawn", null, null);
+	run("Simulation.Demo_Housekeeping", null, null);
+	run("Simulation.Demo_CheckSchedule", null, null);
+}
+
+private static void forEach(String query, String sortBy, String microflow, String parameter) {
+	try {
+		IContext context = Core.createSystemContext();
+		for (IMendixObject object : Core.createXPathQuery(query).addSort(sortBy, true).execute(context)) {
+			run(microflow, parameter, object);
+		}
+	} catch (RuntimeException e) {
+		LOG.error("The simulation could not read its work list.", e);
+	}
+}
+
+private static Object run(String microflow, String parameter, IMendixObject object) {
+	try {
+		var call = Core.microflowCall(microflow).inTransaction(true);
+		return (parameter == null ? call : call.withParam(parameter, object)).execute(Core.createSystemContext());
+	} catch (Exception e) {
+		LOG.error("Simulation step " + microflow + " failed and was rolled back.", e);
+		return null;
+	}
+}
+$$;
+
+/** Next 04:00 in the time zone of the store. */
+CREATE OR MODIFY JAVA ACTION Simulation."Reset_NextMoment" FOLDER 'Demo' () RETURNS DateTime
+AS $$
+java.time.ZonedDateTime now = java.time.ZonedDateTime.now(java.time.ZoneId.of("America/Los_Angeles"));
+java.time.ZonedDateTime next = now.toLocalDate().atTime(4, 0).atZone(now.getZone());
+return java.util.Date.from((next.isAfter(now) ? next : next.plusDays(1)).toInstant());
+$$;
+
+/** Runs the daily reset at 04:00 store time (A-42). */
+CREATE OR MODIFY MICROFLOW Simulation."Demo_CheckSchedule" () FOLDER 'Demo'
+BEGIN
+  RETRIEVE $State FROM Simulation."SimState" FIRST;
+  @caption 'Reset due?'
+  IF $State != empty and $State/NextResetAt <= [%CurrentDateTime%] THEN
+    CALL MICROFLOW Simulation."Demo_Reset" (Trigger = 'scheduled');
+  END IF;
+END;
+
+/** Removes all orders, sessions and the simulated world. */
+CREATE OR MODIFY MICROFLOW Simulation."Demo_Clear" () FOLDER 'Demo'
+BEGIN
+  RETRIEVE $Sessions FROM Ordering."GuestSession";
+  DELETE $Sessions;
+  RETRIEVE $Orders FROM Ordering."CustomerOrder";
+  DELETE $Orders;
+  RETRIEVE $Events FROM Simulation."SimEvent";
+  DELETE $Events;
+  RETRIEVE $OldOvens FROM Simulation."Oven";
+  DELETE $OldOvens;
+  RETRIEVE $OldCouriers FROM Simulation."Courier";
+  DELETE $OldCouriers;
+  RETRIEVE $OldCustomers FROM Simulation."SimCustomer";
+  DELETE $OldCustomers;
+  RETRIEVE $OldCounters FROM Ordering."OrderCounter";
+  DELETE $OldCounters;
+END;
+
+/** Loads ovens, couriers and simulated customers. */
+CREATE OR MODIFY MICROFLOW Simulation."Demo_LoadWorld" () FOLDER 'Demo'
+BEGIN
+  $Ovens = CALL JAVA ACTION Catalog."SeedFile_Read" (FileName = 'ovens.json', EntityType = Simulation."Oven");
+  COMMIT $Ovens;
+  $Couriers = CALL JAVA ACTION Catalog."SeedFile_Read" (FileName = 'couriers.json', EntityType = Simulation."Courier");
+  LOOP $Courier IN $Couriers BEGIN
+    CHANGE $Courier ("StatusSince" = [%CurrentDateTime%]);
+  END LOOP;
+  COMMIT $Couriers;
+  $Customers = CALL JAVA ACTION Catalog."SeedFile_Read" (FileName = 'simulatedcustomers.json', EntityType = Simulation."SimCustomer");
+  COMMIT $Customers;
+END;
+
+/** Loads the seed orders with their lines, payments and history; gives their number. */
+CREATE OR MODIFY MICROFLOW Simulation."Demo_LoadOrders" () RETURNS Integer AS $OrderCount FOLDER 'Demo'
+BEGIN
+  $SeedOrders = CALL JAVA ACTION Catalog."SeedFile_Read" (FileName = 'orders.json', EntityType = Simulation."SeedOrder");
+  $SeedLines = CALL JAVA ACTION Catalog."SeedFile_Read" (FileName = 'orderlines.json', EntityType = Simulation."SeedLine");
+  LOOP $SeedOrder IN $SeedOrders BEGIN
+    $Lines = FILTER $SeedLines WHERE $currentObject/OrderNumber = $SeedOrder/OrderNumber;
+    CALL MICROFLOW Simulation."SeedOrder_Create" (SeedOrder = $SeedOrder, Lines = $Lines);
+  END LOOP;
+  $Orders = COUNT $SeedOrders;
+  RETURN $Orders;
+END;
+
+/** Sets the clocks of the engine and remembers who reset the demo data. */
+CREATE OR MODIFY MICROFLOW Simulation."SimState_Restart" ($Trigger: String) FOLDER 'Demo'
+BEGIN
+  $NextReset = CALL JAVA ACTION Simulation."Reset_NextMoment" ();
+  RETRIEVE $Existing FROM Simulation."SimState" FIRST;
+  IF $Existing = empty THEN
+    $State = CREATE Simulation."SimState" ("ResetCount" = 1, "LastResetAt" = [%CurrentDateTime%], "LastResetBy" = $Trigger, "NextResetAt" = $NextReset,
+      "NextSpawnAt" = addSeconds([%CurrentDateTime%], round(@Simulation.TrafficIntervalSeconds div @Simulation.SpeedFactor)), "NextHousekeepingAt" = addMinutes([%CurrentDateTime%], 15)) COMMIT;
+  ELSE
+    CHANGE $Existing ("ResetCount" = $Existing/ResetCount + 1, "LastResetAt" = [%CurrentDateTime%], "LastResetBy" = $Trigger, "NextResetAt" = $NextReset,
+      "NextSpawnAt" = addSeconds([%CurrentDateTime%], round(@Simulation.TrafficIntervalSeconds div @Simulation.SpeedFactor))) COMMIT;
+  END IF;
+END;
+
+/** Puts all demo data back to the seed (BR-DATA-09): catalog, ovens, couriers, simulated customers and orders; carts and sessions are emptied. */
+CREATE OR MODIFY MICROFLOW Simulation."Demo_Reset" ($Trigger: String) FOLDER 'Demo'
+BEGIN
+  DECLARE $StartedAt DateTime = [%CurrentDateTime%];
+  LOG INFO NODE 'Simulation' 'RESET start by {1}' WITH ({1} = $Trigger);
+  CALL MICROFLOW Simulation."Demo_Clear" ();
+  CALL MICROFLOW Catalog."Seed_Load" ();
+  CALL MICROFLOW Simulation."Demo_LoadWorld" ();
+  $OrderCount = CALL MICROFLOW Simulation."Demo_LoadOrders" ();
+  $Counter = CREATE Ordering."OrderCounter" ("LastNumber" = 1046) COMMIT;
+  CALL MICROFLOW Simulation."SimState_Restart" (Trigger = $Trigger);
+  CALL MICROFLOW Simulation."Event_Record" (EventType = Simulation.EventType.RESET, Message = 'Demo data reset by ' + $Trigger);
+  $Seconds = CALL MICROFLOW Simulation."Reset_Duration" (StartedAt = $StartedAt);
+  LOG INFO NODE 'Simulation' 'RESET end orders={1} duration={2}s' WITH ({1} = toString($OrderCount), {2} = toString($Seconds));
+END;
+
+/** The moment of the call. Unlike the current date and time token it is not the start of the transaction. */
+CREATE OR MODIFY JAVA ACTION Simulation."Clock_Now" FOLDER 'Clock' () RETURNS DateTime
+AS $$
+return new java.util.Date();
+$$;
+
+/** Whole seconds since the reset began; the token for the current time stands still within one microflow run, so the clock is read again here. */
+CREATE OR MODIFY MICROFLOW Simulation."Reset_Duration" ($StartedAt: DateTime) RETURNS Integer AS $Seconds FOLDER 'Demo'
+BEGIN
+  $Now = CALL JAVA ACTION Simulation."Clock_Now" ();
+  RETURN round(secondsBetween($StartedAt, $Now));
+END;
+
+/** Creates one seed order by the normal rules and then moves it to its place in time. */
+CREATE OR MODIFY MICROFLOW Simulation."SeedOrder_Create" ($SeedOrder: Simulation."SeedOrder", $Lines: LIST OF Simulation."SeedLine") FOLDER 'Demo'
+BEGIN
+  $Checkout = CREATE Ordering."Checkout" ("OrderType" = $SeedOrder/OrderType, "ContactName" = $SeedOrder/ContactName, "ContactEmail" = $SeedOrder/ContactEmail, "ContactPhone" = $SeedOrder/ContactPhone,
+    "AddressLine1" = $SeedOrder/AddressLine1, "AddressLine2" = $SeedOrder/AddressLine2, "City" = 'San Francisco', "StateCode" = 'CA', "ZipCode" = $SeedOrder/ZipCode, "DeliveryNotes" = $SeedOrder/DeliveryNotes,
+    "TipPercent" = $SeedOrder/TipPercent, "PaymentMethod" = $SeedOrder/PaymentMethod, "TestCard" = $SeedOrder/TestCard);
+  CALL MICROFLOW Ordering."Checkout_CheckZone" (Checkout = $Checkout);
+  $Builds = CREATE LIST OF Catalog."Build";
+  LOOP $Line IN $Lines BEGIN
+    $Build = CREATE Catalog."Build" ("ProductCode" = $Line/ProductCode, "Size" = $Line/Size, "Quantity" = $Line/Quantity, "CrustCode" = $Line/CrustCode, "SauceCode" = $Line/SauceCode,
+      "CheeseCode" = $Line/CheeseCode, "ExtraCodes" = $Line/ExtraCodes, "RemovedCodes" = $Line/RemovedCodes);
+    CALL MICROFLOW Catalog."Build_Recalculate" (Build = $Build);
+    ADD $Build TO $Builds;
+  END LOOP;
+  $Order = CALL MICROFLOW Simulation."Order_CreateFromBuilds" (Checkout = $Checkout, Builds = $Builds, OrderSource = $SeedOrder/OrderSource, Number = $SeedOrder/OrderNumber);
+  CHANGE $Order ("CommitHash" = $SeedOrder/CommitHash);
+  CALL MICROFLOW Simulation."SeedOrder_BuildTimeline" (Order = $Order, SeedOrder = $SeedOrder);
+END;
+
+/** Moment at which the order was placed: a fixed date, a number of seconds ago, or its share of the day so far for orders completed today. */
+CREATE OR MODIFY MICROFLOW Simulation."SeedOrder_GetPlacedAt" ($SeedOrder: Simulation."SeedOrder") RETURNS DateTime AS $PlacedAt FOLDER 'Demo'
+BEGIN
+  $Today = CALL JAVA ACTION Ordering."StoreTime_StartOfDay" ();
+  DECLARE $SoFar Integer = round(secondsBetween($Today, [%CurrentDateTime%]));
+  RETURN if $SeedOrder/PlacedAt != empty then $SeedOrder/PlacedAt
+    else if $SeedOrder/TodayIndex > 0 then addSeconds($Today, floor($SoFar * $SeedOrder/TodayIndex div 8) - $SeedOrder/PipelineSeconds - 3)
+    else addSeconds([%CurrentDateTime%], -$SeedOrder/SecondsAgo);
+END;
+
+/** Writes timestamps, payment, status trail and log of a seed order up to its status. */
+CREATE OR MODIFY MICROFLOW Simulation."SeedOrder_BuildTimeline" ($Order: Ordering."CustomerOrder", $SeedOrder: Simulation."SeedOrder") RETURNS Boolean AS $Done FOLDER 'Demo'
+BEGIN
+  $PlacedAt = CALL MICROFLOW Simulation."SeedOrder_GetPlacedAt" (SeedOrder = $SeedOrder);
+  RETRIEVE $StagedLines FROM Ordering."LogLine" WHERE Ordering.LogLine_CustomerOrder = $Order;
+  DELETE $StagedLines;
+  DECLARE $Target Enumeration(Ordering."OrderStatus") = $SeedOrder/OrderStatus;
+  DECLARE $IsPaid Boolean = $Target != Ordering.OrderStatus.PAYMENT_PENDING and $Target != Ordering.OrderStatus.PAYMENT_FAILED;
+  DECLARE $IsDelivery Boolean = $Order/OrderType = Ordering.OrderType.DELIVERY;
+  DECLARE $Stage Integer = if not($IsPaid) then 0 else if $Target = Ordering.OrderStatus.QUEUED or $Target = Ordering.OrderStatus.CANCELLED then 1 else if $Target = Ordering.OrderStatus.BAKING then 2
+    else if $Target = Ordering.OrderStatus.QA_CHECK then 3 else if $Target = Ordering.OrderStatus.READY_FOR_DISPATCH or $Target = Ordering.OrderStatus.READY_FOR_PICKUP then 4
+    else if $Target = Ordering.OrderStatus.OUT_FOR_DELIVERY then 5 else 6;
+  DECLARE $PaidAt DateTime = addSeconds($PlacedAt, 3);
+  DECLARE $BakingAt DateTime = addSeconds($PaidAt, 20);
+  DECLARE $PulledAt DateTime = addSeconds($PaidAt, 110);
+  DECLARE $ReadyAt DateTime = addSeconds($PaidAt, 140);
+  DECLARE $HandedOverAt DateTime = addSeconds($PaidAt, 175);
+  DECLARE $CompletedAt DateTime = if $SeedOrder/TodayIndex > 0 then addSeconds($PaidAt, $SeedOrder/PipelineSeconds)
+    else if $IsDelivery then addSeconds($HandedOverAt, round(60 + 40 * $Order/DistanceMiles)) else addSeconds($ReadyAt, 90);
+  DECLARE $CancelledAt DateTime = addSeconds($PaidAt, 60);
+  DECLARE $TransactionId String = 'txn_sim_' + substring($SeedOrder/CommitHash + $SeedOrder/CommitHash, 0, 12);
+  CHANGE $Order ("OrderStatus" = $Target, "PlacedAt" = $PlacedAt, "IsOpen" = $Stage < 6 and $Target != Ordering.OrderStatus.CANCELLED,
+    "PaymentStatus" = if not($IsPaid) then Ordering.PaymentStatus.UNPAID else if $Target = Ordering.OrderStatus.CANCELLED then Ordering.PaymentStatus.REFUNDED else Ordering.PaymentStatus.PAID,
+    "PaidAt" = if $IsPaid then $PaidAt else empty, "QueuedAt" = if $IsPaid then $PaidAt else empty, "TransactionId" = if $IsPaid then $TransactionId else empty,
+    "BakingAt" = if $Stage >= 2 then $BakingAt else empty, "PulledAt" = if $Stage >= 3 then $PulledAt else empty, "ReadyAt" = if $Stage >= 4 then $ReadyAt else empty,
+    "HandedOverAt" = if $Stage >= 5 and $IsDelivery then $HandedOverAt else empty, "CompletedAt" = if $Stage = 6 then $CompletedAt else empty,
+    "StatusSince" = if $Stage = 6 then $CompletedAt else if $Target = Ordering.OrderStatus.CANCELLED then $CancelledAt else if $Stage = 5 then $HandedOverAt else if $Stage = 4 then $ReadyAt
+      else if $Stage = 3 then $PulledAt else if $Stage = 2 then $BakingAt else $PaidAt,
+    "OvenCode" = if $Stage >= 2 then $SeedOrder/OvenCode else empty, "OvenName" = if $Stage >= 2 then $SeedOrder/OvenCode + '::CORE' else empty);
+  IF $Target = Ordering.OrderStatus.CANCELLED THEN
+    CHANGE $Order ("CancelledAt" = $CancelledAt, "CancelledBy" = $SeedOrder/CancelledBy, "CancelReason" = $SeedOrder/CancelReason, "LastStage" = Ordering.OrderStatus.QUEUED,
+      "RefundId" = 'rfd_sim_' + $SeedOrder/CommitHash + '00000', "RefundedAt" = $CancelledAt);
+  END IF;
+  IF $SeedOrder/CourierCode != empty THEN
+    CALL MICROFLOW Simulation."SeedOrder_AssignCourier" (Order = $Order, CourierCode = $SeedOrder/CourierCode, AssignedAt = $ReadyAt);
+  END IF;
+  COMMIT $Order;
+  RETRIEVE $Attempt FROM Ordering."PaymentAttempt" WHERE Ordering.PaymentAttempt_CustomerOrder = $Order FIRST;
+  CHANGE $Attempt ("StartedAt" = $PlacedAt, "DecidedAt" = $PaidAt, "TransactionId" = $Order/TransactionId, "RefundId" = $Order/RefundId, "RefundedAt" = $Order/RefundedAt,
+    "FailureCode" = if $Target = Ordering.OrderStatus.PAYMENT_FAILED then Ordering.FailureCode.DECLINED else empty,
+    "AttemptStatus" = if $Target = Ordering.OrderStatus.PAYMENT_FAILED then Ordering.AttemptStatus.FAILED else if $Target = Ordering.OrderStatus.CANCELLED then Ordering.AttemptStatus.REFUNDED else Ordering.AttemptStatus.SUCCEEDED) COMMIT;
+  CALL MICROFLOW Simulation."SeedOrder_WriteTrail" (Order = $Order);
+  RETURN true;
+END;
+
+/** Gives a seed order the courier the seed names, and puts that courier on the road if the order is still open. */
+CREATE OR MODIFY MICROFLOW Simulation."SeedOrder_AssignCourier" ($Order: Ordering."CustomerOrder", $CourierCode: String, $AssignedAt: DateTime) FOLDER 'Demo'
+BEGIN
+  RETRIEVE $Courier FROM Simulation."Courier" WHERE Code = $CourierCode FIRST;
+  CHANGE $Order ("CourierCode" = $Courier/Code, "CourierHandle" = $Courier/Handle, "CourierName" = $Courier/FullName, "CourierVehicle" = $Courier/Vehicle, "CourierPlate" = $Courier/Plate, "CourierAssignedAt" = $AssignedAt);
+  @caption 'Still driving?'
+  IF $Order/OrderStatus = Ordering.OrderStatus.OUT_FOR_DELIVERY THEN
+    CHANGE $Courier ("CourierStatus" = Simulation.CourierStatus.DELIVERING, "StatusSince" = $Order/HandedOverAt, "OrderNumber" = $Order/OrderNumber, "DistanceMiles" = $Order/DistanceMiles) COMMIT;
+  END IF;
+END;
+
+/** History of a cancelled seed order. */
+CREATE OR MODIFY MICROFLOW Simulation."SeedTrail_Cancellation" ($Order: Ordering."CustomerOrder") FOLDER 'Demo'
+BEGIN
+  DECLARE $ByStore Boolean = $Order/CancelledBy = Ordering.ActorType.STORE;
+  CALL MICROFLOW Simulation."SeedLog_Add" (Order = $Order, At = $Order/CancelledAt, Tag = 'OPS', Tone = Ordering.LogTone.INFO, Message = 'Cancellation requested by ' + getCaption($Order/CancelledBy) + ': ' + $Order/CancelReason, IsVisible = false);
+  CALL MICROFLOW Simulation."SeedLog_Add" (Order = $Order, At = $Order/CancelledAt, Tag = 'ROLLBACK', Tone = Ordering.LogTone.ERROR, Message = if $ByStore then 'Order cancelled by the store. Refund issued.' else 'Order rolled back by customer. Refund issued.', IsVisible = true);
+  CALL MICROFLOW Simulation."SeedChange_Add" (Order = $Order, At = $Order/CancelledAt, FromStatus = Ordering.OrderStatus.QUEUED, ToStatus = Ordering.OrderStatus.CANCELLED, ActorName = if $ByStore then 'store' else 'guest');
+END;
+
+/** History of baking and quality check of a seed order, as far as it got. */
+CREATE OR MODIFY MICROFLOW Simulation."SeedTrail_Kitchen" ($Order: Ordering."CustomerOrder") FOLDER 'Demo'
+BEGIN
+  DECLARE $IsDelivery Boolean = $Order/OrderType = Ordering.OrderType.DELIVERY;
+  IF $Order/BakingAt != empty THEN
+    CALL MICROFLOW Simulation."SeedLog_Add" (Order = $Order, At = $Order/BakingAt, Tag = 'KITCHEN', Tone = Ordering.LogTone.KITCHEN, Message = 'Dough stretched, toppings injected.', IsVisible = true);
+    CALL MICROFLOW Simulation."SeedLog_Add" (Order = $Order, At = $Order/BakingAt, Tag = 'OVEN', Tone = Ordering.LogTone.KITCHEN, IsVisible = true,
+      Message = 'Entered ' + $Order/OvenCode + ' at ' + (if $Order/OvenCode = 'OVEN_01' then '850' else '780') + '°F. Bake timer 01:30.');
+    CALL MICROFLOW Simulation."SeedChange_Add" (Order = $Order, At = $Order/BakingAt, FromStatus = Ordering.OrderStatus.QUEUED, ToStatus = Ordering.OrderStatus.BAKING, ActorName = 'sim/kitchen-auto');
+  END IF;
+  IF $Order/PulledAt != empty THEN
+    CALL MICROFLOW Simulation."SeedLog_Add" (Order = $Order, At = $Order/PulledAt, Tag = 'OVEN', Tone = Ordering.LogTone.KITCHEN, Message = 'Pulled from ' + $Order/OvenCode + ' after 01:30.', IsVisible = true);
+    CALL MICROFLOW Simulation."SeedLog_Add" (Order = $Order, At = $Order/PulledAt, Tag = 'QA', Tone = Ordering.LogTone.QUALITY, Message = 'Quality check started.', IsVisible = true);
+    CALL MICROFLOW Simulation."SeedChange_Add" (Order = $Order, At = $Order/PulledAt, FromStatus = Ordering.OrderStatus.BAKING, ToStatus = Ordering.OrderStatus.QA_CHECK, ActorName = 'sim/kitchen-auto');
+  END IF;
+  IF $Order/ReadyAt != empty THEN
+    DECLARE $ReadyStatus Enumeration(Ordering."OrderStatus") = if $IsDelivery then Ordering.OrderStatus.READY_FOR_DISPATCH else Ordering.OrderStatus.READY_FOR_PICKUP;
+    CALL MICROFLOW Simulation."SeedLog_Add" (Order = $Order, At = $Order/ReadyAt, Tag = 'QA', Tone = Ordering.LogTone.QUALITY, Message = 'Passed: ' + toString($Order/SliceCount) + ' slices, dips added, box sealed.', IsVisible = true);
+    CALL MICROFLOW Simulation."SeedLog_Add" (Order = $Order, At = $Order/ReadyAt, Tag = if $IsDelivery then 'ROUTER' else 'DEPLOY', Tone = if $IsDelivery then Ordering.LogTone.INFO else Ordering.LogTone.SUCCESS,
+      Message = if $IsDelivery then 'Waiting for courier…' else 'Ready for pickup at the counter.', IsVisible = true);
+    CALL MICROFLOW Simulation."SeedChange_Add" (Order = $Order, At = $Order/ReadyAt, FromStatus = Ordering.OrderStatus.QA_CHECK, ToStatus = $ReadyStatus, ActorName = 'sim/kitchen-auto');
+  END IF;
+END;
+
+/** History of a seed order from the hand-over on, as far as it got. */
+CREATE OR MODIFY MICROFLOW Simulation."SeedTrail_HandOver" ($Order: Ordering."CustomerOrder") FOLDER 'Demo'
+BEGIN
+  DECLARE $IsDelivery Boolean = $Order/OrderType = Ordering.OrderType.DELIVERY;
+  IF $Order/HandedOverAt != empty THEN
+    CALL MICROFLOW Simulation."SeedLog_Add" (Order = $Order, At = $Order/HandedOverAt, Tag = 'ROUTER', Tone = Ordering.LogTone.INFO, Message = 'Handed over to ' + $Order/CourierHandle + '.', IsVisible = true);
+    CALL MICROFLOW Simulation."SeedLog_Add" (Order = $Order, At = $Order/HandedOverAt, Tag = 'COURIER', Tone = Ordering.LogTone.INFO, Message = 'On the way. Distance ' + formatDecimal($Order/DistanceMiles, '0.0', 'en_US') + ' mi.', IsVisible = true);
+    CALL MICROFLOW Simulation."SeedChange_Add" (Order = $Order, At = $Order/HandedOverAt, FromStatus = Ordering.OrderStatus.READY_FOR_DISPATCH, ToStatus = Ordering.OrderStatus.OUT_FOR_DELIVERY, ActorName = 'sim/auto-dispatch');
+  END IF;
+  IF $Order/CompletedAt != empty THEN
+    CALL MICROFLOW Simulation."SeedLog_Add" (Order = $Order, At = $Order/CompletedAt, Tag = 'DEPLOY', Tone = Ordering.LogTone.SUCCESS, Message = (if $IsDelivery then 'Delivered' else 'Picked up') + '. Enjoy your build!', IsVisible = true);
+    CALL MICROFLOW Simulation."SeedChange_Add" (Order = $Order, At = $Order/CompletedAt, FromStatus = if $IsDelivery then Ordering.OrderStatus.OUT_FOR_DELIVERY else Ordering.OrderStatus.READY_FOR_PICKUP,
+      ToStatus = $Order/OrderStatus, ActorName = if $IsDelivery then 'sim/courier' else 'sim/pickup');
+  END IF;
+END;
+
+/** Status history and log lines that match the timestamps of a seed order. */
+CREATE OR MODIFY MICROFLOW Simulation."SeedOrder_WriteTrail" ($Order: Ordering."CustomerOrder") FOLDER 'Demo'
+BEGIN
+  CALL MICROFLOW Simulation."SeedLog_Add" (Order = $Order, At = $Order/PlacedAt, Tag = 'INIT', Tone = Ordering.LogTone.SUCCESS, Message = 'Order ' + $Order/OrderLabel + ' staged. Commit #' + $Order/CommitHash + ' signed.', IsVisible = true);
+  CALL MICROFLOW Simulation."SeedLog_Add" (Order = $Order, At = $Order/PlacedAt, Tag = 'PAYMENT', Tone = Ordering.LogTone.INFO, Message = 'Handshake with payment gateway (simulated)…', IsVisible = true);
+  @caption 'Payment failed?'
+  IF $Order/OrderStatus = Ordering.OrderStatus.PAYMENT_FAILED THEN
+    CALL MICROFLOW Simulation."SeedLog_Add" (Order = $Order, At = $Order/StatusSince, Tag = 'PAYMENT', Tone = Ordering.LogTone.ERROR, Message = 'ERROR 402: Card declined by issuer. Attempt 1 of 3.', IsVisible = true);
+    CALL MICROFLOW Simulation."SeedChange_Add" (Order = $Order, At = $Order/StatusSince, FromStatus = Ordering.OrderStatus.PAYMENT_PENDING, ToStatus = Ordering.OrderStatus.PAYMENT_FAILED, ActorName = 'sim/payment-gateway');
+    RETURN;
+  END IF;
+  CALL MICROFLOW Simulation."SeedLog_Add" (Order = $Order, At = $Order/PaidAt, Tag = 'PAYMENT', Tone = Ordering.LogTone.SUCCESS, Message = 'Payment confirmed. TxID ' + $Order/TransactionId, IsVisible = true);
+  CALL MICROFLOW Simulation."SeedLog_Add" (Order = $Order, At = $Order/PaidAt, Tag = 'KITCHEN', Tone = Ordering.LogTone.KITCHEN, Message = 'Order queued at position 1.', IsVisible = true);
+  CALL MICROFLOW Simulation."SeedChange_Add" (Order = $Order, At = $Order/PaidAt, FromStatus = Ordering.OrderStatus.PAYMENT_PENDING, ToStatus = Ordering.OrderStatus.QUEUED, ActorName = 'sim/payment-gateway');
+  @caption 'Cancelled?'
+  IF $Order/OrderStatus = Ordering.OrderStatus.CANCELLED THEN
+    CALL MICROFLOW Simulation."SeedTrail_Cancellation" (Order = $Order);
+    RETURN;
+  END IF;
+  CALL MICROFLOW Simulation."SeedTrail_Kitchen" (Order = $Order);
+  CALL MICROFLOW Simulation."SeedTrail_HandOver" (Order = $Order);
+END;
+
+CREATE OR MODIFY MICROFLOW Simulation."SeedLog_Add" ($Order: Ordering."CustomerOrder", $At: DateTime, $Tag: String, $Tone: Enumeration(Ordering."LogTone"), $Message: String, $IsVisible: Boolean) FOLDER 'Demo'
+BEGIN
+  $Line = CREATE Ordering."LogLine" ("LoggedAt" = $At, "Tag" = $Tag, "Tone" = $Tone, "Message" = $Message, "IsCustomerVisible" = $IsVisible, Ordering.LogLine_CustomerOrder = $Order) COMMIT;
+END;
+
+CREATE OR MODIFY MICROFLOW Simulation."SeedChange_Add" ($Order: Ordering."CustomerOrder", $At: DateTime, $FromStatus: Enumeration(Ordering."OrderStatus"), $ToStatus: Enumeration(Ordering."OrderStatus"), $ActorName: String) FOLDER 'Demo'
+BEGIN
+  $Change = CREATE Ordering."StatusChange" ("FromStatus" = $FromStatus, "ToStatus" = $ToStatus, "ChangedAt" = $At, "ActorName" = $ActorName,
+    "ActorType" = if $ActorName = 'guest' then Ordering.ActorType.GUEST else if $ActorName = 'store' then Ordering.ActorType.STORE else Ordering.ActorType.SIMULATOR,
+    Ordering.StatusChange_CustomerOrder = $Order) COMMIT;
+END;
+
+/** Startup hook: reset when asked for or when the database is empty, then start the engine. */
+CREATE OR MODIFY MICROFLOW Simulation."App_AfterStartup" () RETURNS Boolean AS $Success FOLDER 'Demo'
+BEGIN
+  RETRIEVE $State FROM Simulation."SimState" FIRST;
+  @caption 'Reset wanted or database empty?'
+  IF @Simulation.ResetOnStartup or $State = empty THEN
+    CALL MICROFLOW Simulation."Demo_Reset" (Trigger = if @Simulation.ResetOnStartup then 'startup' else 'initial-seed');
+  ELSE
+    $NextReset = CALL JAVA ACTION Simulation."Reset_NextMoment" ();
+    CHANGE $State ("NextResetAt" = $NextReset) COMMIT;
+    @caption 'A new version may derive product data differently'
+    CALL MICROFLOW Catalog."Products_RefreshDerived" ();
+  END IF;
+  IF @Simulation.EngineEnabled THEN
+    CALL JAVA ACTION Simulation."Engine_Start" ();
+  END IF;
+  RETURN true;
+END;
+
+ALTER SETTINGS RUNTIME (AfterStartupMicroflow: 'Simulation.App_AfterStartup');

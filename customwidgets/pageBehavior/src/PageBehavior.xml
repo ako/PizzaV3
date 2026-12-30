@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<widget id="com.gitpizza.widgets.pagebehavior.PageBehavior" pluginWidget="true" needsEntityContext="false" offlineCapable="true" supportedPlatform="Web" xmlns="http://www.mendix.com/widget/1.0/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mendix.com/widget/1.0/ ../node_modules/mendix/custom_widget.xsd">
+    <name>Page behavior</name>
+    <description>Invisible widget: runs actions on load, on an interval, on Escape and on a named browser event.</description>
+    <properties>
+        <propertyGroup caption="Load">
+            <property key="onLoad" type="action"><caption>On load</caption><description>Runs once when the widget appears</description></property>
+        </propertyGroup>
+        <propertyGroup caption="Interval">
+            <property key="onInterval" type="action"><caption>On interval</caption><description>Skipped while the browser is offline or the previous run is still busy</description></property>
+            <property key="intervalMs" type="integer" defaultValue="0"><caption>Interval (ms)</caption><description>0 switches the interval off</description></property>
+        </propertyGroup>
+        <propertyGroup caption="Keyboard and focus">
+            <property key="onEscape" type="action"><caption>On Escape</caption><description>Only the most recently opened widget reacts</description></property>
+            <property key="trapFocus" type="boolean" defaultValue="false"><caption>Trap focus</caption><description>Keeps focus inside the surrounding dialog and gives it back on close</description></property>
+        </propertyGroup>
+        <propertyGroup caption="Browser event">
+            <property key="eventName" type="string" required="false"><caption>Event name</caption><description>Name of a window event</description></property>
+            <property key="onEvent" type="action"><caption>On event</caption><description>Runs when the window event is dispatched</description></property>
+        </propertyGroup>
+    </properties>
+</widget>

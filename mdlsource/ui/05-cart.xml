@@ -1,0 +1,55 @@
+<ui>
+<!-- SCR-05 cart: drawer on desktop and tablet, full page on phones -->
+<page name="Cart" doc="Cart window." title="Cart — Git Pizza MxDev" layout="Storefront.Popup_Layout" folder="Cart">
+  <div class="!g-popup">
+    <view ds="mf:Cart_Get" name="dvCart">
+      <behavior escape="nf:Cart_Dismiss(View=$currentObject)" trap="1"/>
+      <div class="scrim cart-scrim"><button class="!g-cover" on="close" label="Close cart"/></div>
+      <aside class="drawer" role="dialog" aria-modal="true" aria-label="MANIFEST.LOCK — your cart">
+        <div class="drawer-head"><div class="between" style="flex-wrap:nowrap"><div class="row" style="gap:10px;flex-wrap:nowrap"><i n="inventory_2" class="c-green"/><div><h2 class="t-h2 c-primary">MANIFEST.LOCK <span class="sr-only">— your cart</span></h2>
+          <div class="t-small c-muted" aria-live="polite"><span class="c-green" if="@HasItems">{CountLabel}</span><span if="not(@HasItems)">0 DEPENDENCIES INSTALLED</span></div></div></div>
+          <button class="btn btn-ghost btn-sm" on="close" label="Close cart"><i n="close" class="sm"/>[x] SIGINT</button></div></div>
+        <div class="drawer-body" style="text-align:center" if="not(@HasItems)"><div style="aspect-ratio:4/3;position:relative;max-width:300px;margin:24px auto 0;width:100%"><img src="/assets/illustrations/empty-cart.png" alt="" class="illus"/></div>
+          <h3 class="t-h3 mt-16">MANIFEST.LOCK is empty</h3><p class="t-small c-muted"><span class="cm">// No dependencies installed. Import a module from the menu to start a build.</span></p></div>
+        <div class="drawer-foot" if="not(@HasItems)"><a class="btn btn-primary btn-block btn-lg" on="nf:Cart_OpenMenu" href="/p/menu/pizzas"><i n="terminal"/>git checkout menu</a></div>
+        <div class="drawer-body" if="@HasItems">
+          <list ds="mf:Cart_ListRows(View=$currentObject)">
+            <div class="cline" dyn="if @IsAvailable then '' else 'unavail'"><div class="cline-top"><div class="img-frame"><img src="/assets/products/{ImageFile}" alt="{AltText}"/></div>
+              <div><div class="nm">{ProductName}</div><div class="t-micro c-muted">{PathLabel}</div><div class="sr-only">{RealName}</div><div class="mods">{Modifiers}</div><div class="t-micro c-muted mt-8">Allergens: {AllergenText}</div>
+                <div class="field-error mt-8" if="not(@IsAvailable)"><i n="error" class="sm"/><span>404: OUT_OF_STOCK. This module is no longer available today.</span></div></div>
+              <div class="amt"><div class="price">{LineTotalLabel}</div><div class="t-micro c-muted">{UnitPriceLabel}</div></div></div>
+              <div class="between"><div class="stepper" role="group" aria-label="Quantity of {ProductName}"><span class="lbl">instances:</span>
+                  <button on="nf:Cart_Step(View=$dvCart, LineNo=$currentObject/LineNo, Step=-1)" label="Decrease quantity" disabled="@Quantity &lt;= 1">−</button><span class="val">{Quantity}</span>
+                  <button on="nf:Cart_Step(View=$dvCart, LineNo=$currentObject/LineNo, Step=1)" label="Increase quantity" hint="Maximum 10 per line, 30 per order" disabled="@IsAtLimit or $dvCart/IsFull">+</button></div>
+                <div class="row" style="gap:6px"><a class="btn btn-ghost btn-sm" if="@CanEdit" on="nf:Cart_Edit(Row=$currentObject)" href="/p/configure/{ModuleKey}/line/{LineNo}" label="Edit {ProductName}"><i n="tune" class="sm"/>edit</a>
+                  <button class="btn btn-ghost btn-sm" on="nf:Cart_Remove(View=$dvCart, LineNo=$currentObject/LineNo)" label="Remove {ProductName} from cart"><i n="delete" class="sm"/>rm</button></div></div></div>
+          </list>
+          <div class="coupon"><div class="field-label" style="margin-bottom:8px">$ coupon --apply</div>
+            <div if="@HasCoupon"><div class="between"><span class="c-primary" style="font-weight:700">{CouponCode}</span><span class="badge st-deployed" if="@IsCouponApplied"><i n="verified" class="sm"/>{CouponBadge}</span><span class="badge st-staged" if="not(@IsCouponApplied)">{CouponBadge}</span></div>
+              <div class="t-small mt-8" dyn="if @IsCouponApplied then 'c-green' else 'c-warn'" aria-live="polite">{CouponMessage}</div>
+              <div class="t-micro c-muted mt-8" if="not(@IsCouponApplied)">The code stays attached and applies automatically once the condition is met. It does not block your order.</div></div>
+            <div class="coupon-form" dyn="if @HasCoupon then 'mt-8' else ''"><input class="input" attr="CouponInput" ph="CODE" label="Coupon code" enter="nf:Cart_Apply(View=$currentObject)"/><button class="btn btn-secondary" on="nf:Cart_Apply(View=$currentObject)" label="Apply coupon">APPLY</button></div>
+            <div class="field-error mt-8" role="alert" if="@CouponError != empty and @CouponError != ''"><i n="error" class="sm"/><span>{CouponError}</span></div>
+            <button class="btn btn-ghost btn-sm mt-8" if="@HasCoupon" on="nf:Cart_DropCoupon(View=$currentObject)" label="Remove coupon {CouponCode}">rm coupon</button></div>
+          <div class="field-error" role="alert" if="@IsBlocked"><i n="error" class="sm"/><span>{ProblemText}</span></div>
+          <div class="field-error" role="status" if="@IsFull"><i n="info" class="sm"/><span>{LimitText}</span></div>
+          <div class="notice warn" if="@IsBelowMinimum"><i n="warning"/><div>Delivery minimum is {LimitLabel}. Add {MissingLabel} more, or choose pickup at checkout.</div></div>
+          <div class="notice info" if="not(@IsBelowMinimum) and not(@IsDeliveryFree)"><i n="local_shipping"/><div>Add {MissingLabel} more for <code>FREE_DISPATCH</code> (free delivery from {LimitLabel}).</div></div>
+          <div class="notice success" if="@IsDeliveryFree"><i n="local_shipping"/><div><code>FREE_DISPATCH</code> unlocked: delivery is free for this order.</div></div>
+          <button class="btn btn-danger btn-sm" style="justify-self:start" on="nf:Cart_ToggleConfirm(View=$currentObject)" label="Empty cart"><i n="delete_sweep" class="sm"/>CLEAR (rm -rf)</button>
+        </div>
+        <div class="drawer-foot" if="@HasItems">
+          <div class="sum-row"><span class="lbl">Dependencies Subtotal</span><span>{SubtotalLabel}</span></div>
+          <div class="sum-row discount" if="@HasDiscount"><span class="lbl">Coupon Subsidy ({CouponCode})</span><span>{DiscountLabel}</span></div>
+          <div class="sum-row"><span class="lbl">Pipeline Transit Fee</span><span class="c-muted">calculated at checkout</span></div>
+          <div class="sum-row"><span class="lbl">SALES_TAX</span><span class="c-muted">calculated at checkout</span></div>
+          <div class="sum-total"><div><div class="t-label">EXEC_TOTAL_OUTPUT</div><div class="t-micro c-muted mt-8">before delivery fee, tax and tip</div></div><div class="t-price-lg c-primary">{TotalLabel}</div></div>
+          <a class="btn btn-primary btn-block btn-lg mt-16" on="nf:Cart_Checkout" href="/p/checkout" disabled="@IsBlocked" hint="{ProblemText}" label="Go to checkout"><i n="rocket_launch"/>PROCEED TO ./checkout.yml</a></div>
+      </aside>
+      <div if="@IsConfirming"><div class="scrim"><button class="!g-cover" on="nf:Cart_ToggleConfirm(View=$currentObject)" label="Cancel"/></div>
+        <div class="modal dialog" role="alertdialog" aria-modal="true" aria-label="Empty the cart?"><div class="modal-head"><i n="delete_sweep" class="c-error"/><h2 class="t-h3">rm -rf MANIFEST.LOCK?</h2></div><div class="modal-body t-small c-secondary">This removes all items ({ItemCount}) and the coupon from your cart.</div>
+          <div class="modal-foot"><button class="btn btn-ghost" on="nf:Cart_ToggleConfirm(View=$currentObject)">Cancel</button><button class="btn btn-danger-strong" on="nf:Cart_ConfirmClear(View=$currentObject)" label="Empty the cart">rm -rf</button></div></div></div>
+    </view>
+  </div>
+</page>
+</ui>

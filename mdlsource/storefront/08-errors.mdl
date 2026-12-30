@@ -1,0 +1,28 @@
+mdl 1;
+-- Error pages (EP-15).
+
+/** Gives an unexpected error a reference that support can find in the server log (BR-ERR-02). */
+CREATE OR MODIFY MICROFLOW Storefront."Incident_Register" () RETURNS Storefront."ErrorView" AS $View FOLDER 'Errors'
+BEGIN
+  $Moment = CALL JAVA ACTION Ordering."StoreTime_Format" (Moment = [%CurrentDateTime%], Pattern = 'yyyyMMdd-HHmmss');
+  $Suffix = CALL JAVA ACTION Ordering."Hex_Random" (Length = 4);
+  $View = CREATE Storefront."ErrorView" ("IncidentCode" = 'ERR-' + $Moment + '-' + toUpperCase($Suffix));
+  LOG ERROR NODE 'Storefront' 'Unexpected error shown to a visitor. INCIDENT_ID {1}' WITH ({1} = $View/IncidentCode);
+  RETURN $View;
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."ErrorPage_Load" () FOLDER 'Errors'
+BEGIN
+  CALL JAVASCRIPT ACTION Storefront."ErrorPage_Decorate" ();
+END;
+
+/** RETRY_DEPLOYMENT: loads the page that failed again. */
+CREATE OR MODIFY NANOFLOW Storefront."ErrorPage_Retry" () FOLDER 'Errors'
+BEGIN
+  CALL JAVASCRIPT ACTION Storefront."Page_Retry" ();
+END;
+
+-- Access of the visitor: exactly the flows that pages and nanoflows call (maintained by tools/ui2mdl.py).
+GRANT EXECUTE ON MICROFLOW Storefront.Incident_Register TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.ErrorPage_Load TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.ErrorPage_Retry TO Storefront."Guest";

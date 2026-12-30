@@ -1,0 +1,242 @@
+mdl 1;
+-- Unit tests of what the pages show: every test drives the same microflows the buttons and data views call.
+
+/**
+ * @test US-001 US-028 the header shows the cart of this session and the notices tell what happened
+ * @expect $empty/HasItems = false
+ * @expect $empty/CheckoutHint = 'Your manifest is empty. Import a module first.'
+ * @expect $added/IsDone = true
+ * @expect $wrong/IsDone = false
+ * @expect $full/Message != $added/Message
+ * @expect $shell/ItemCount = 10
+ * @expect $shell/HasItems = true
+ */
+$empty = call microflow Storefront."Shell_Get"();
+$added = call microflow Storefront."Product_AddToCart"(ProductCode = 'DR-01', Quantity = 2);
+$wrong = call microflow Storefront."Product_AddToCart"(ProductCode = 'XX-99', Quantity = 1);
+$full = call microflow Storefront."Product_AddToCart"(ProductCode = 'DR-01', Quantity = 9);
+$shell = call microflow Storefront."Shell_Get"();
+/
+
+/**
+ * @test US-023 the home page shows the kitchen figures, also for a visitor without an order
+ * @expect $view/HasOrder = false
+ * @expect $view/LoadPercent >= 0
+ * @expect $view/LoadPercent <= 100
+ * @expect $view/CompletedLabel != ''
+ */
+$view = call microflow Storefront."Home_Get"();
+/
+
+/**
+ * @test US-027 US-033 the menu filters within a category and searches in all of them
+ * @expect $all > $vegan
+ * @expect $allVegan = true
+ * @expect $view/OnlyVegan = false
+ * @expect $search/IsSearch = true
+ * @expect $search/ResultCount >= 1
+ * @expect $none/ResultCount = 0
+ * @expect $none/HasNoMatch = true
+ */
+$view = call microflow Storefront."Menu_Get"(Category = 'pizzas', Query = '');
+$products = call microflow Storefront."Menu_ListProducts"(View = $view);
+$all = count $products;
+call microflow Storefront."Menu_ToggleFilter"(View = $view, Filter = 'vegan');
+$veganProducts = call microflow Storefront."Menu_ListProducts"(View = $view);
+$vegan = count $veganProducts;
+$notVegan = filter $veganProducts where not($currentObject/IsVegan);
+$notVeganCount = count $notVegan;
+declare $allVegan Boolean = $notVeganCount = 0;
+call microflow Storefront."Menu_Reset"(View = $view);
+$search = call microflow Storefront."Menu_Get"(Category = '', Query = 'calzone');
+$none = call microflow Storefront."Menu_Get"(Category = '', Query = 'zzzz');
+/
+
+/**
+ * @test US-042 US-049 US-050 configure a pizza, save it in the cart and open the line again
+ * @expect $view/IsFound = true
+ * @expect $size = Catalog.ItemSize.LARGE
+ * @expect $quantity = 2
+ * @expect $notice/IsDone = true
+ * @expect $edit/IsEditing = true
+ * @expect $edit/Quantity = 2
+ * @expect $edit/Size = Catalog.ItemSize.LARGE
+ * @expect $unknown/IsFound = false
+ */
+retrieve $product from Catalog."Product" where Code = 'PZ-02' first;
+$view = call microflow Storefront."Conf_Get"(ModuleKey = $product/ModuleKey, LineNo = 0);
+call microflow Storefront."Conf_SelectSize"(View = $view, SizeName = 'LARGE');
+call microflow Storefront."Conf_ChangeQuantity"(View = $view, Step = 1);
+declare $size Enumeration(Catalog."ItemSize") = $view/Size;
+declare $quantity Integer = $view/Quantity;
+$notice = call microflow Storefront."Conf_Commit"(View = $view);
+$edit = call microflow Storefront."Conf_Get"(ModuleKey = $product/ModuleKey, LineNo = 1);
+$unknown = call microflow Storefront."Conf_Get"(ModuleKey = 'no-such-pizza', LineNo = 0);
+/
+
+/**
+ * @test US-063 US-065 US-066 US-068 the cart window changes quantities, applies a coupon and empties
+ * @expect $rowCount = 1
+ * @expect $code != ''
+ * @expect $afterCode = false
+ * @expect $view/HasItems = false
+ */
+$added = call microflow Storefront."Product_AddToCart"(ProductCode = 'DR-01', Quantity = 2);
+$view = call microflow Storefront."Cart_Get"();
+$rows = call microflow Storefront."Cart_ListRows"(View = $view);
+$rowCount = count $rows;
+call microflow Storefront."Cart_ChangeQuantity"(View = $view, LineNo = 1, Step = 1);
+retrieve $coupon from Catalog."Coupon" first;
+change $view ("CouponInput" = $coupon/Code);
+call microflow Storefront."Cart_ApplyCode"(View = $view);
+$code = call microflow Storefront."Cart_RemoveCode"(View = $view);
+declare $afterCode Boolean = $view/HasCoupon;
+call microflow Storefront."Cart_Empty"(View = $view);
+/
+
+/**
+ * @test US-082 US-284 an incomplete checkout places no order and names every missing field
+ * @expect $number = 0
+ * @expect $view/HasTried = true
+ * @expect $view/NameError != ''
+ * @expect $view/EmailError != ''
+ * @expect $view/Line1Error != ''
+ * @expect $view/ErrorCount >= 4
+ */
+$added = call microflow Storefront."Product_AddToCart"(ProductCode = 'PZ-02', Quantity = 1);
+$view = call microflow Storefront."Checkout_Get"();
+change $view ("ContactName" = '', "ContactEmail" = '', "ContactPhone" = '', "AddressLine1" = '', "ZipCode" = '');
+$number = call microflow Storefront."Checkout_Submit"(View = $view);
+/
+
+/**
+ * @test US-086 only the offered tips are accepted
+ * @expect $ten = 10
+ * @expect $view/TipPercent = 10
+ */
+$added = call microflow Storefront."Product_AddToCart"(ProductCode = 'PZ-02', Quantity = 1);
+$view = call microflow Storefront."Checkout_Get"();
+call microflow Storefront."Checkout_SetTip"(View = $view, Percent = 10);
+declare $ten Integer = $view/TipPercent;
+call microflow Storefront."Checkout_SetTip"(View = $view, Percent = 99);
+/
+
+/**
+ * @test US-091 US-110 US-121 US-129 US-131 US-166 a placed order appears in payment, confirmation, tracking and receipt; the visitor rolls it back once
+ * @expect $number > 0
+ * @expect $payment/State != ''
+ * @expect $confirm/OrderNumber = $number
+ * @expect $confirm/TransactionId != ''
+ * @expect $track/IsFound = true
+ * @expect $track/StatusLabel = 'QUEUED'
+ * @expect $canRollback = true
+ * @expect $first/IsDone = true
+ * @expect $second/IsDone = false
+ * @expect $receipt/IsFound = true
+ * @expect $receipt/IsCancelled = true
+ * @expect $receipt/RefundText != ''
+ * @expect $lineCount = 1
+ * @expect $historyCount >= 2
+ */
+$added = call microflow Storefront."Product_AddToCart"(ProductCode = 'PZ-02', Quantity = 1);
+$view = call microflow Storefront."Checkout_Get"();
+change $view ("ContactName" = 'Test Guest', "ContactEmail" = 'test@example.com', "ContactPhone" = '4155550199', "AddressLine1" = '1 Test Street', "ZipCode" = '94103');
+$number = call microflow Storefront."Checkout_Submit"(View = $view);
+$payment = call microflow Storefront."Payment_Get"(OrderNumber = $number);
+retrieve $order from Ordering."CustomerOrder" where OrderNumber = $number first;
+call microflow Ordering."Payment_Settle"(Order = $order);
+$confirm = call microflow Storefront."Confirm_Get"(OrderNumber = $number);
+$track = call microflow Storefront."Track_Get"(OrderLabel = $order/OrderLabel);
+declare $canRollback Boolean = $track/CanRollback;
+$first = call microflow Storefront."Order_CancelOwn"(OrderNumber = $number);
+$second = call microflow Storefront."Order_CancelOwn"(OrderNumber = $number);
+$receipt = call microflow Storefront."Receipt_Get"(OrderLabel = $order/OrderLabel);
+$lines = call microflow Storefront."Receipt_ListLines"(OrderLabel = $order/OrderLabel);
+$lineCount = count $lines;
+$history = call microflow Storefront."Receipt_ListHistory"(OrderLabel = $order/OrderLabel);
+$historyCount = count $history;
+/
+
+/**
+ * @test US-104 US-107 a declined card asks for another payment and the third failure rolls back
+ * @expect $failed/FailureText != ''
+ * @expect $problem = ''
+ * @expect $last/OrderStatus = Ordering.OrderStatus.CANCELLED
+ */
+$added = call microflow Storefront."Product_AddToCart"(ProductCode = 'PZ-02', Quantity = 1);
+$view = call microflow Storefront."Checkout_Get"();
+change $view ("ContactName" = 'Test Guest', "ContactEmail" = 'test@example.com', "ContactPhone" = '4155550199', "AddressLine1" = '1 Test Street', "ZipCode" = '94103', "TestCard" = Ordering.TestCard.VISA_0002);
+$number = call microflow Storefront."Checkout_Submit"(View = $view);
+retrieve $order from Ordering."CustomerOrder" where OrderNumber = $number first;
+call microflow Ordering."Payment_Settle"(Order = $order);
+$failed = call microflow Storefront."Payment_Get"(OrderNumber = $number);
+$again = call microflow Storefront."Payment_Get"(OrderNumber = $number);
+change $again ("PaymentMethod" = Ordering.PaymentMethod.CARD, "TestCard" = Ordering.TestCard.VISA_9995);
+$problem = call microflow Storefront."Payment_Restart"(View = $again);
+call microflow Ordering."Payment_Settle"(Order = $order);
+$third = call microflow Storefront."Payment_Get"(OrderNumber = $number);
+change $third ("PaymentMethod" = Ordering.PaymentMethod.CARD, "TestCard" = Ordering.TestCard.VISA_0002);
+$again2 = call microflow Storefront."Payment_Restart"(View = $third);
+call microflow Ordering."Payment_Settle"(Order = $order);
+retrieve $last from Ordering."CustomerOrder" where OrderNumber = $number first;
+/
+
+/**
+ * @test US-133 US-134 US-289 orders of others stay invisible and a wrong lookup or link tells nothing
+ * @expect $track/IsFound = false
+ * @expect $receipt/IsFound = false
+ * @expect $lineCount = 0
+ * @expect $logCount = 0
+ * @expect $lookup/OrderLabel = ''
+ * @expect $lookup/ProblemText != ''
+ * @expect $malformed/NumberError != ''
+ * @expect $malformed/EmailError != ''
+ * @expect $link/OrderLabel = ''
+ * @expect $cancel/IsDone = false
+ */
+retrieve $foreign from Ordering."CustomerOrder" where OrderSource = 'SIMULATOR' first;
+$track = call microflow Storefront."Track_Get"(OrderLabel = $foreign/OrderLabel);
+$receipt = call microflow Storefront."Receipt_Get"(OrderLabel = $foreign/OrderLabel);
+$lines = call microflow Storefront."Receipt_ListLines"(OrderLabel = $foreign/OrderLabel);
+$lineCount = count $lines;
+$log = call microflow Storefront."Log_List"(OrderNumber = $foreign/OrderNumber, Count = 0);
+$logCount = count $log;
+$lookup = call microflow Storefront."Lookup_Get"();
+change $lookup ("NumberText" = $foreign/OrderLabel, "Email" = 'someone@example.com');
+call microflow Storefront."Lookup_Search"(View = $lookup);
+$malformed = call microflow Storefront."Lookup_Get"();
+change $malformed ("NumberText" = 'abc', "Email" = 'nobody');
+call microflow Storefront."Lookup_Search"(View = $malformed);
+$link = call microflow Storefront."Token_Open"(Token = 'ffffffffffffffffffffffffffffffff');
+$cancel = call microflow Storefront."Order_CancelOwn"(OrderNumber = $foreign/OrderNumber);
+/
+
+/**
+ * @test US-282 an unexpected error gets an incident code that support can find in the log
+ * @expect $starts = true
+ */
+$view = call microflow Storefront."Incident_Register"();
+declare $starts Boolean = startsWith($view/IncidentCode, 'ERR-');
+/
+
+/**
+ * @test US-046 US-047 a removed ingredient is remembered and can be put back; a required one cannot be removed
+ * @expect $removed = true
+ * @expect $restored = true
+ * @expect $fixedKept = true
+ */
+retrieve $product from Catalog."Product" where Code = 'PZ-02' first;
+$view = call microflow Storefront."Conf_Get"(ModuleKey = $product/ModuleKey, LineNo = 0);
+$choices = call microflow Storefront."Conf_ListRecipe"(View = $view);
+$free = filter $choices where not($currentObject/IsFixed) and not($currentObject/IsSoldOut);
+$one = head $free;
+declare $before String = $view/RemovedCodes;
+call microflow Storefront."Conf_ToggleIngredient"(View = $view, Choice = $one);
+declare $removed Boolean = contains($view/RemovedCodes, ',' + $one/Code + ',');
+call microflow Storefront."Conf_ToggleIngredient"(View = $view, Choice = $one);
+declare $restored Boolean = not(contains($view/RemovedCodes, ',' + $one/Code + ','));
+$fixed = filter $choices where $currentObject/IsFixed;
+$base = head $fixed;
+call microflow Storefront."Conf_ToggleIngredient"(View = $view, Choice = $base);
+declare $fixedKept Boolean = $base = empty or not(contains($view/RemovedCodes, ',' + $base/Code + ','));
+/

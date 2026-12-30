@@ -1,0 +1,210 @@
+mdl 1;
+-- Catalog rules: price, allergens, diet and availability of one build (BR-PRICE-02/03, BR-DATA-10/11/12).
+
+/** Formats an amount as $1,024.00; negative amounts as −$3.22 (BR-PRICE-11). */
+CREATE OR MODIFY MICROFLOW Catalog."Money_Format" ($Amount: Decimal) RETURNS String AS $Label FOLDER 'Pricing'
+BEGIN
+  DECLARE $Label String = (if $Amount < 0 then '−$' else '$') + formatDecimal(abs($Amount), '#,##0.00', 'en_US');
+  RETURN $Label;
+END;
+
+/** The default configuration of a product (BR-MENU-09): Medium when offered, default options, out-of-stock removables left out. */
+CREATE OR MODIFY MICROFLOW Catalog."Build_CreateDefault" ($Product: Catalog."Product") RETURNS Catalog."Build" AS $Build FOLDER 'Build'
+BEGIN
+  $Build = CREATE Catalog."Build" (
+    "ProductCode" = $Product/Code,
+    "Size" = if $Product/Category = Catalog.MenuCategory.PIZZAS then Catalog.ItemSize.MEDIUM else Catalog.ItemSize.REGULAR,
+    "CrustCode" = $Product/DefaultCrustCode, "SauceCode" = $Product/DefaultSauceCode, "CheeseCode" = $Product/DefaultCheeseCode,
+    "ExtraCodes" = ',', "RemovedCodes" = $Product/DefaultRemovedCodes, "Quantity" = 1);
+  CALL MICROFLOW Catalog."Build_Recalculate" (Build = $Build);
+  RETURN $Build;
+END;
+
+/** Fills every calculated attribute of the build from its choices and the current catalog. */
+CREATE OR MODIFY MICROFLOW Catalog."Build_Recalculate" ($Build: Catalog."Build") FOLDER 'Build'
+BEGIN
+  RETRIEVE $Product FROM Catalog."Product" WHERE Code = $Build/ProductCode FIRST;
+  IF $Product = empty THEN
+    CHANGE $Build ("IsOrderable" = false, "IsAvailable" = false);
+    RETURN;
+  END IF;
+  CHANGE $Build ("ProductName" = $Product/Name, "RealName" = $Product/RealName, "ModuleKey" = $Product/ModuleKey, "VersionTag" = $Product/VersionTag,
+    "Category" = $Product/Category, "ImageFile" = $Product/ImageFile, "AltText" = $Product/AltText, "Serving" = $Product/Serving, "MaxExtras" = $Product/MaxExtras,
+    "IsOrderable" = $Product/IsOrderable and $Product/Status = Catalog.ProductStatus.PUBLISHED,
+    "BasePrice" = if $Build/Size = Catalog.ItemSize.SMALL then $Product/PriceSmall
+      else if $Build/Size = Catalog.ItemSize.LARGE then $Product/PriceLarge
+      else if $Build/Size = Catalog.ItemSize.MEDIUM then $Product/PriceMedium
+      else $Product/PriceRegular);
+  @caption 'Pizza?'
+  IF $Product/Category = Catalog.MenuCategory.PIZZAS THEN
+    CALL MICROFLOW Catalog."Build_CalculatePizza" (Build = $Build, Product = $Product);
+  ELSE
+    CHANGE $Build ("UnitPrice" = $Build/BasePrice, "Modifiers" = $Product/Serving, "AllergenCodes" = $Product/AllergenCodes,
+      "IsVegetarian" = $Product/IsVegetarian, "IsVegan" = $Product/IsVegan, "IsAvailable" = $Build/IsOrderable and $Build/BasePrice != empty,
+      "ConfigKey" = $Product/Code + '|REGULAR');
+  END IF;
+  $AllergenText = CALL MICROFLOW Catalog."Allergens_Describe" (Codes = $Build/AllergenCodes);
+  CHANGE $Build ("AllergenText" = $AllergenText, "LineTotal" = $Build/UnitPrice * $Build/Quantity);
+END;
+
+/** Pizza part of Build_Recalculate: sums surcharges and combines what the remaining ingredients contain. */
+CREATE OR MODIFY MICROFLOW Catalog."Build_CalculatePizza" ($Build: Catalog."Build", $Product: Catalog."Product") FOLDER 'Build'
+BEGIN
+  RETRIEVE $Recipe FROM Catalog."RecipeView" WHERE ProductCode = $Product/Code SORT BY ItemPosition ASC;
+  RETRIEVE $Options FROM Catalog."OptionView" SORT BY Code ASC;
+  DECLARE $BaseCodes String = ',' + $Build/CrustCode + ',' + $Build/SauceCode + ',' + $Build/CheeseCode;
+  DECLARE $DefaultCodes String = ',' + $Product/DefaultCrustCode + ',' + $Product/DefaultSauceCode + ',' + $Product/DefaultCheeseCode + ',';
+  $Chosen = FILTER $Options WHERE contains($BaseCodes + $Build/ExtraCodes, ',' + $currentObject/Code + ',');
+  $Extras = FILTER $Chosen WHERE $currentObject/OptionGroup = Catalog.OptionGroup.EXTRA;
+  $Included = FILTER $Recipe WHERE not(contains($Build/RemovedCodes, ',' + $currentObject/IngredientCode + ','));
+  $Removed = FILTER $Recipe WHERE contains($Build/RemovedCodes, ',' + $currentObject/IngredientCode + ',');
+  -- A default option never costs extra; switching away from it never lowers the base price.
+  $Surcharged = FILTER $Chosen WHERE $currentObject/OptionGroup = Catalog.OptionGroup.EXTRA or not(contains($DefaultCodes, ',' + $currentObject/Code + ','));
+  $Surcharge = SUM $Surcharged OF if $Build/Size = Catalog.ItemSize.SMALL then $currentObject/PriceSmall else if $Build/Size = Catalog.ItemSize.LARGE then $currentObject/PriceLarge else $currentObject/PriceMedium;
+  $RecipeAllergens = REDUCE $Included FROM ',' AS String USING $currentResult + $currentObject/AllergenCodes;
+  $OptionAllergens = REDUCE $Chosen FROM ',' AS String USING $currentResult + (if $currentObject/AllergenCodes = empty then '' else $currentObject/AllergenCodes);
+  $RecipeVegetarian = ALL $Included WHERE $currentObject/IsVegetarian;
+  $RecipeVegan = ALL $Included WHERE $currentObject/IsVegan;
+  $OptionsVegetarian = ALL $Chosen WHERE $currentObject/IngredientCode = empty or $currentObject/IsVegetarian = true;
+  $OptionsVegan = ALL $Chosen WHERE $currentObject/IngredientCode = empty or $currentObject/IsVegan = true;
+  $RecipeInStock = ALL $Included WHERE $currentObject/IsInStock;
+  $OptionsInStock = ALL $Chosen WHERE $currentObject/IsActive and ($currentObject/IngredientCode = empty or $currentObject/IsInStock = true);
+  $ExtraCount = COUNT $Extras;
+  $ExtraKeys = REDUCE $Extras FROM '' AS String USING $currentResult + '+' + $currentObject/Code;
+  $RemovedKeys = REDUCE $Removed FROM '' AS String USING $currentResult + '-' + $currentObject/IngredientCode;
+  $Modifiers = CALL MICROFLOW Catalog."Build_DescribeModifiers" (Build = $Build, Product = $Product, Chosen = $Chosen, Removed = $Removed);
+  CHANGE $Build ("UnitPrice" = $Build/BasePrice + $Surcharge, "ExtraCount" = $ExtraCount, "Modifiers" = $Modifiers,
+    "AllergenCodes" = $RecipeAllergens + $OptionAllergens,
+    "IsVegetarian" = $RecipeVegetarian and $OptionsVegetarian, "IsVegan" = $RecipeVegan and $OptionsVegan,
+    "IsAvailable" = $Build/IsOrderable and $Build/BasePrice != empty and $RecipeInStock and $OptionsInStock,
+    "ConfigKey" = $Product/Code + '|' + getKey($Build/Size) + '|' + $Build/CrustCode + '|' + $Build/SauceCode + '|' + $Build/CheeseCode + '|' + $ExtraKeys + '|' + $RemovedKeys);
+END;
+
+/** Short text of a pizza build: size, crust, non-default sauce and cheese, + extras, − removed ingredients. */
+CREATE OR MODIFY MICROFLOW Catalog."Build_DescribeModifiers" ($Build: Catalog."Build", $Product: Catalog."Product", $Chosen: LIST OF Catalog."OptionView", $Removed: LIST OF Catalog."RecipeView") RETURNS String AS $Text FOLDER 'Build'
+BEGIN
+  $Crust = FIND $Chosen WHERE $currentObject/OptionGroup = Catalog.OptionGroup.CRUST;
+  $Sauce = FIND $Chosen WHERE $currentObject/OptionGroup = Catalog.OptionGroup.SAUCE;
+  $Cheese = FIND $Chosen WHERE $currentObject/OptionGroup = Catalog.OptionGroup.CHEESE;
+  $ExtraText = REDUCE $Chosen FROM '' AS String USING $currentResult + (if $currentObject/OptionGroup = Catalog.OptionGroup.EXTRA then ', + ' + $currentObject/Name else '');
+  $RemovedText = REDUCE $Removed FROM '' AS String USING $currentResult + ', − ' + $currentObject/Name;
+  RETURN getCaption($Build/Size) + ', ' + $Crust/Name
+    + (if $Build/SauceCode != $Product/DefaultSauceCode then ', ' + $Sauce/Name else '')
+    + (if $Build/CheeseCode != $Product/DefaultCheeseCode then ', ' + $Cheese/Name else '')
+    + $ExtraText + $RemovedText;
+END;
+
+/** Captions of the allergens in a code list, in the EU order. */
+CREATE OR MODIFY MICROFLOW Catalog."Allergens_Describe" ($Codes: String) RETURNS String AS $Text FOLDER 'Build'
+BEGIN
+  RETRIEVE $All FROM Catalog."Allergen" SORT BY SortOrder ASC;
+  $Present = FILTER $All WHERE contains($Codes, ',' + $currentObject/Code + ',');
+  $Text = REDUCE $Present FROM '' AS String USING $currentResult + (if $currentResult = '' then '' else ', ') + $currentObject/Caption;
+  RETURN if $Text = '' then 'No major allergens' else $Text;
+END;
+
+/** Price breakdown of a pizza build (US-052); also the source of the order line's modifiers. */
+CREATE OR MODIFY MICROFLOW Catalog."Build_ListPriceRows" ($Build: Catalog."Build") RETURNS LIST OF Catalog."PriceRow" AS $Rows FOLDER 'Pricing'
+BEGIN
+  $Rows = CREATE LIST OF Catalog."PriceRow";
+  RETRIEVE $Product FROM Catalog."Product" WHERE Code = $Build/ProductCode FIRST;
+  IF $Product = empty THEN
+    RETURN $Rows;
+  END IF;
+  RETRIEVE $Options FROM Catalog."OptionView" SORT BY Code ASC;
+  RETRIEVE $Recipe FROM Catalog."RecipeView" WHERE ProductCode = $Product/Code SORT BY ItemPosition ASC;
+  $Chosen = FILTER $Options WHERE contains(',' + $Build/CrustCode + ',' + $Build/SauceCode + ',' + $Build/CheeseCode + $Build/ExtraCodes, ',' + $currentObject/Code + ',');
+  DECLARE $DefaultCodes String = ',' + $Product/DefaultCrustCode + ',' + $Product/DefaultSauceCode + ',' + $Product/DefaultCheeseCode + ',';
+  LOOP $Option IN $Chosen BEGIN
+    DECLARE $IsDefault Boolean = $Option/OptionGroup != Catalog.OptionGroup.EXTRA and contains($DefaultCodes, ',' + $Option/Code + ',');
+    DECLARE $Amount Decimal = if $IsDefault then 0 else if $Build/Size = Catalog.ItemSize.SMALL then $Option/PriceSmall else if $Build/Size = Catalog.ItemSize.LARGE then $Option/PriceLarge else $Option/PriceMedium;
+    $AmountLabel = CALL MICROFLOW Catalog."Money_Format" (Amount = $Amount);
+    $OptionRow = CREATE Catalog."PriceRow" ("Label" = $Option/Name, "Kind" = getKey($Option/OptionGroup), "Amount" = $Amount, "IsDefault" = $IsDefault,
+      "Position" = if $Option/OptionGroup = Catalog.OptionGroup.CRUST then 1 else if $Option/OptionGroup = Catalog.OptionGroup.SAUCE then 2 else if $Option/OptionGroup = Catalog.OptionGroup.CHEESE then 3 else 4,
+      "AmountLabel" = (if $Amount > 0 then '+' else '') + $AmountLabel);
+    ADD $OptionRow TO $Rows;
+  END LOOP;
+  LOOP $Item IN $Recipe BEGIN
+    @caption 'Removed?'
+    IF contains($Build/RemovedCodes, ',' + $Item/IngredientCode + ',') THEN
+      $RemovedRow = CREATE Catalog."PriceRow" ("Label" = $Item/Name, "Kind" = 'REMOVED', "Position" = 5, "AmountLabel" = '$0.00');
+      ADD $RemovedRow TO $Rows;
+    END IF;
+  END LOOP;
+  $Sorted = SORT $Rows BY "Position" ASC;
+  RETURN $Sorted;
+END;
+
+/** Derives availability, allergens, diet, search text and the code snippet of every product from recipe and stock. */
+CREATE OR MODIFY MICROFLOW Catalog."Products_RefreshDerived" () FOLDER 'Setup'
+BEGIN
+  RETRIEVE $Products FROM Catalog."Product" SORT BY SortOrder ASC;
+  LOOP $Product IN $Products BEGIN
+    CALL MICROFLOW Catalog."Product_RefreshDerived" (Product = $Product);
+  END LOOP;
+  COMMIT $Products;
+END;
+
+/** Recalculates what is stored on a product about its recipe: ingredients, allergens, diet and whether it can be ordered. */
+CREATE OR MODIFY MICROFLOW Catalog."Product_RefreshDerived" ($Product: Catalog."Product") FOLDER 'Setup'
+BEGIN
+  RETRIEVE $Recipe FROM Catalog."RecipeView" WHERE ProductCode = $Product/Code SORT BY ItemPosition ASC;
+  $FixedInStock = ALL $Recipe WHERE $currentObject/IsRemovable or $currentObject/IsInStock;
+  $LeftOut = REDUCE $Recipe FROM ',' AS String USING $currentResult + (if $currentObject/IsRemovable and not($currentObject/IsInStock) then $currentObject/IngredientCode + ',' else '');
+  $Names = REDUCE $Recipe FROM '' AS String USING $currentResult + ' ' + $currentObject/Name;
+  DECLARE $IsPizza Boolean = $Product/Category = Catalog.MenuCategory.PIZZAS;
+  RETRIEVE $Defaults FROM Catalog."OptionView" WHERE Code = $Product/DefaultCrustCode or Code = $Product/DefaultSauceCode or Code = $Product/DefaultCheeseCode;
+  $DefaultsInStock = ALL $Defaults WHERE $currentObject/IsActive and ($currentObject/IngredientCode = empty or $currentObject/IsInStock = true);
+  CHANGE $Product ("IsOrderable" = not($Product/IsSoldOut) and $FixedInStock and $DefaultsInStock, "DefaultRemovedCodes" = $LeftOut,
+    "SearchText" = toLowerCase($Product/Name + ' ' + $Product/RealName + ' ' + $Product/ShortDescription + $Names),
+    "FileName" = $Product/ModuleKey + (if $IsPizza then '.ts' else if $Product/Category = Catalog.MenuCategory.SIDES then '.yml' else if $Product/Category = Catalog.MenuCategory.DRINKS then '.env' else '.md')) COMMIT;
+  $Build = CALL MICROFLOW Catalog."Build_CreateDefault" (Product = $Product);
+  $Price = CALL MICROFLOW Catalog."Money_Format" (Amount = $Build/UnitPrice);
+  CHANGE $Product ("AllergenText" = $Build/AllergenText, "AllergenCodes" = $Build/AllergenCodes, "IsVegetarian" = $Build/IsVegetarian, "IsVegan" = $Build/IsVegan,
+    "CardPriceLabel" = $Price + (if $IsPizza then ' · 12"' else ''));
+  IF $IsPizza THEN
+    CALL MICROFLOW Catalog."Product_BuildPizzaSnippet" (Product = $Product, Recipe = $Recipe, Defaults = $Defaults);
+  ELSE
+    CALL MICROFLOW Catalog."Product_BuildItemSnippet" (Product = $Product);
+  END IF;
+END;
+
+/** Highlighted `const pizza = { … }` block, generated from the default recipe (BR-MENU-06). */
+CREATE OR MODIFY MICROFLOW Catalog."Product_BuildPizzaSnippet" ($Product: Catalog."Product", $Recipe: LIST OF Catalog."RecipeView", $Defaults: LIST OF Catalog."OptionView") FOLDER 'Setup'
+BEGIN
+  $Crust = FIND $Defaults WHERE $currentObject/OptionGroup = Catalog.OptionGroup.CRUST;
+  $Sauce = FIND $Defaults WHERE $currentObject/OptionGroup = Catalog.OptionGroup.SAUCE;
+  $Cheese = FIND $Defaults WHERE $currentObject/OptionGroup = Catalog.OptionGroup.CHEESE;
+  $Included = FILTER $Recipe WHERE not(contains($Product/DefaultRemovedCodes, ',' + $currentObject/IngredientCode + ','));
+  $ToppingHtml = REDUCE $Included FROM '' AS String USING $currentResult + (if $currentResult = '' then '' else '<span class="g-p">, </span>') + '<span class="g-s">''' + $currentObject/Name + '''</span>';
+  $ToppingText = REDUCE $Included FROM '' AS String USING $currentResult + ', ' + $currentObject/Name;
+  DECLARE $Comma String = '<span class="g-p">,</span>
+';
+  DECLARE $NoValue String = '<span class="g-k">null</span>';
+  CHANGE $Product (
+    "SnippetHtml" = '<span class="g-k">const</span> pizza <span class="g-p">=</span> <span class="g-p">{</span>
+  crust: <span class="g-s">''' + $Crust/Name + '''</span>' + $Comma
+      + '  sauce: ' + (if $Sauce/IngredientCode = empty then $NoValue else '<span class="g-s">''' + $Sauce/Name + '''</span>') + $Comma
+      + '  cheese: ' + (if $Cheese/IngredientCode = empty then $NoValue else '<span class="g-s">''' + $Cheese/Name + '''</span>') + $Comma
+      + '  toppings: <span class="g-p">[</span>' + $ToppingHtml + '<span class="g-p">]</span>
+<span class="g-p">};</span>',
+    "SnippetLabel" = 'Ingredients: ' + $Crust/Name + ', ' + $Sauce/Name + ', ' + $Cheese/Name + $ToppingText);
+END;
+
+/** Highlighted block for sides, drinks and desserts: serving, caffeine, allergens and calories. */
+CREATE OR MODIFY MICROFLOW Catalog."Product_BuildItemSnippet" ($Product: Catalog."Product") FOLDER 'Setup'
+BEGIN
+  DECLARE $Comma String = '<span class="g-p">,</span>
+';
+  RETRIEVE $All FROM Catalog."Allergen" SORT BY SortOrder ASC;
+  $Present = FILTER $All WHERE contains($Product/AllergenCodes, ',' + $currentObject/Code + ',');
+  $AllergenHtml = REDUCE $Present FROM '' AS String USING $currentResult + (if $currentResult = '' then '' else '<span class="g-p">, </span>') + '<span class="g-s">''' + $currentObject/Code + '''</span>';
+  CHANGE $Product (
+    "SnippetHtml" = '<span class="g-k">const</span> ' + (if $Product/Category = Catalog.MenuCategory.SIDES then 'side' else if $Product/Category = Catalog.MenuCategory.DRINKS then 'drink' else 'dessert') + ' <span class="g-p">= {</span>
+  serving: <span class="g-s">''' + $Product/Serving + '''</span>' + $Comma
+      + (if $Product/Caffeine = empty then '' else '  caffeine: <span class="g-s">''' + $Product/Caffeine + '''</span>' + $Comma)
+      + '  allergens: <span class="g-p">[</span>' + $AllergenHtml + '<span class="g-p">]</span>' + $Comma
+      + '  kcal: <span class="g-n">' + toString($Product/KcalRegular) + '</span>
+<span class="g-p">};</span>',
+    "SnippetLabel" = 'Serving: ' + $Product/Serving + '. Allergens: ' + $Product/AllergenText + '. ' + toString($Product/KcalRegular) + ' kcal.');
+END;

@@ -1,0 +1,112 @@
+<ui>
+<snippet name="Menu_Content" doc="The menu itself, shared by the category and the search page." folder="Menu" params="$View: Storefront.MenuView">
+  <view ds="$View">
+    <behavior event="gp-cart-changed" onevent="mf:Menu_RefreshCart(View=$currentObject)"/>
+    <div class="menu-wrap">
+      <div class="menu-main">
+        <div class="file-tabs" role="tablist" aria-label="Menu categories">
+          <button class="file-tab" role="tab" on="mf:Menu_SelectCategory(View=$currentObject, Category='pizzas')" selected="@Category = 'pizzas' and not(@IsSearch)" hint="Pizzas"><i n="data_object" class="sm"/>pizzas.json <span class="cnt">{PizzaCount}</span><span class="sr-only"> — Pizzas</span></button>
+          <button class="file-tab" role="tab" on="mf:Menu_SelectCategory(View=$currentObject, Category='sides')" selected="@Category = 'sides' and not(@IsSearch)" hint="Sides &amp; Dips"><i n="tag" class="sm"/>sides.yml <span class="cnt">{SideCount}</span><span class="sr-only"> — Sides &amp; Dips</span></button>
+          <button class="file-tab" role="tab" on="mf:Menu_SelectCategory(View=$currentObject, Category='drinks')" selected="@Category = 'drinks' and not(@IsSearch)" hint="Drinks"><i n="settings_ethernet" class="sm"/>drinks.env <span class="cnt">{DrinkCount}</span><span class="sr-only"> — Drinks</span></button>
+          <button class="file-tab" role="tab" on="mf:Menu_SelectCategory(View=$currentObject, Category='desserts')" selected="@Category = 'desserts' and not(@IsSearch)" hint="Desserts"><i n="description" class="sm"/>desserts.md <span class="cnt">{DessertCount}</span><span class="sr-only"> — Desserts</span></button>
+        </div>
+        <div class="inner">
+          <h1 class="t-display">Build Your Instance</h1>
+          <p class="t-small mt-8" style="margin-bottom:0"><span class="k">const</span> menu <span class="p">=</span> <span class="f">fetchInventory</span><span class="p">(</span><span class="s">'production'</span><span class="p">);</span> <span class="cm">// prices exclude 8.625 % sales tax</span></p>
+          <div class="search-row">
+            <div class="grep" role="search"><i n="search" class="md c-muted"/><input attr="SearchText" label="Search the menu by name, dish or ingredient" ph="grep -i --scope=menu '...'" change="mf:Menu_Refresh(View=$currentObject)" x-SubmitBehaviour="WhileEditing" x-SubmitOnInputDelay="250"/></div>
+            <div class="filters" role="group" aria-label="Dietary filters">
+              <button class="filter" on="mf:Menu_ToggleFilter(View=$currentObject, Filter='vegetarian')" pressed="@OnlyVegetarian" hint="Vegetarian only">--vegetarian</button>
+              <button class="filter" on="mf:Menu_ToggleFilter(View=$currentObject, Filter='vegan')" pressed="@OnlyVegan" hint="Vegan only">--vegan</button>
+              <button class="filter" on="mf:Menu_ToggleFilter(View=$currentObject, Filter='spicy')" pressed="@OnlySpicy" hint="Spicy only">--spicy</button>
+            </div>
+            <span class="t-small c-muted" aria-live="polite">{ResultLabel}</span>
+          </div>
+          <div class="cards mt-16">
+            <div class="panel panel-pad menu-empty" style="grid-column:1/-1;text-align:center" if="@HasNoMatch">
+              <div style="max-width:320px;margin:0 auto;aspect-ratio:4/3;position:relative"><div class="img-ph"><i n="search_off"/><span class="cap">IMAGE_PENDING // illustrations/no-results.png</span></div></div>
+              <h2 class="t-h3 mt-16">grep: no modules match '{SearchText}'</h2><p class="t-small c-muted">Try a pizza name, a dish (e.g. "margherita") or an ingredient (e.g. "jalapeños").</p><button class="btn btn-secondary mt-8" on="mf:Menu_Reset(View=$currentObject)">Clear search</button>
+            </div>
+            <div class="panel panel-pad menu-empty" style="grid-column:1/-1;text-align:center" if="@HasNoFiltered">
+              <h2 class="t-h3">No module in <code>{FileName}</code> matches these filters.</h2><button class="btn btn-secondary mt-16" on="mf:Menu_Reset(View=$currentObject)">Show all</button>
+            </div>
+            <div class="skeleton"/><div class="skeleton"/><div class="skeleton"/>
+            <list ds="mf:Menu_ListProducts(View=$currentObject)">
+              <article class="pcard" dyn="if @IsOrderable then '' else 'sold-out'">
+                <div class="pcard-head"><i n="data_object" class="sm c-orange" if="@Category = Catalog.MenuCategory.PIZZAS"/><i n="description" class="sm c-orange" if="@Category != Catalog.MenuCategory.PIZZAS"/><span class="fname">{FileName}</span><span class="t-micro c-green" if="@VersionTag != empty and @VersionTag != ''">{VersionTag}</span></div>
+                <div style="position:relative"><span class="chip tag-sold sold-ribbon" if="not(@IsOrderable)" title="Sold out today">404: OUT_OF_STOCK</span><div class="img-frame"><img src="/assets/products/{ImageFile}" alt="{AltText}" loading="lazy"/></div></div>
+                <div class="pcard-body"><div class="pcard-title"><h3 class="t-h3">{Name}</h3><span class="price">{CardPriceLabel}</span></div>
+                  <div class="real" if="@Category = Catalog.MenuCategory.PIZZAS">{RealName}</div><div class="real" if="@Category != Catalog.MenuCategory.PIZZAS">{RealName} · {Serving}</div>
+                  <p class="sr-only">{ShortDescription}</p>
+                  <raw tag="pre" class="code" role="group" aria-label="{SnippetLabel}" html="{SnippetHtml}"/>
+                  <div class="row" style="gap:6px"><use s="Product_Badges" Product="$currentObject"/></div></div>
+                <div class="pcard-foot">
+                  <button class="btn btn-primary" on="nf:Product_Import(Product=$currentObject)" if="@IsOrderable" label="Add {Name} to cart"><i n="add_box" class="md"/>+ import</button>
+                  <button class="btn btn-primary" disabled="true" if="not(@IsOrderable)" label="{Name} is sold out today">SOLD_OUT</button>
+                  <a class="btn btn-ghost" if="@Category = Catalog.MenuCategory.PIZZAS" on="page:Configurator(ModuleKey=$currentObject/ModuleKey)" href="/p/configure/{ModuleKey}" label="Configure {Name}" hint="Configure"><i n="tune" class="md"/></a>
+                  <button class="btn btn-ghost" on="page:Item_Info(Product=$currentObject)" label="Details, allergens and nutrition of {Name}" hint="module.info"><i n="info" class="md"/></button>
+                </div>
+              </article>
+            </list>
+          </div>
+          <div class="notice info mt-40"><i n="info"/><div><strong>Allergens.</strong> <span>All items are prepared in a kitchen that handles gluten, milk, eggs, tree nuts, mustard, fish and other allergens. Cross-contact is possible. The Gluten-Free Fork crust is made without gluten ingredients but is not certified gluten-free.</span> Open <span class="c-primary">module.info</span> on any item for its full allergen list.</div></div>
+        </div>
+      </div>
+      <aside class="debugger" aria-label="Terminal Debugger — live cart summary">
+        <div class="dbg-head"><div><strong>Terminal Debugger</strong> · session: <span class="c-green">active_order</span></div><i n="sensors" class="md c-green"/></div>
+        <div class="dbg-body">
+          <div if="not(@HasItems)"><div class="tag-success">[INFO] Initializing cart module...</div><div class="tag-success"><span>[INFO] Waiting for input...</span><span class="cursor"/></div><div class="cm mt-16">// Memory address empty</div></div>
+          <div if="@HasItems"><div class="tag-success">{InstalledLabel}</div>
+            <list ds="mf:Menu_ListCart(View=$currentObject)"><div class="mt-8"><span class="c-green">[OK]</span> {Label} <span class="c-green">{AmountLabel}</span></div></list>
+            <div class="c-muted mt-8" if="@MoreLabel != ''">{MoreLabel}</div></div>
+        </div>
+        <div class="dbg-foot"><div class="between"><span class="c-secondary">Total Output:</span><span class="price">{TotalLabel}</span></div>
+          <a class="btn btn-success btn-block" on="page:Checkout" href="/p/checkout" disabled="not(@HasItems)" if="@HasItems" label="Go to checkout"><i n="terminal" class="md"/>EXECUTE ORDER</a>
+          <a class="btn btn-success btn-block" disabled="true" if="not(@HasItems)" label="Go to checkout" hint="Your manifest is empty. Import a module first."><i n="terminal" class="md"/>EXECUTE ORDER</a>
+          <button class="btn btn-ghost btn-block mt-8" on="page:Cart" label="Open cart">cat MANIFEST.LOCK</button>
+          <div class="t-micro c-muted" style="text-align:center">build: mission-kitchen · {ProductCount} modules in production</div></div>
+      </aside>
+    </div>
+    <div class="phone-cartbar" if="@HasItems"><i n="inventory_2" class="c-primary"/><div style="flex:1;min-width:0"><div class="t-micro c-secondary">PACKAGE_RESOLVED ({ItemCount})</div><div class="price">{SubtotalLabel}</div></div><button class="btn btn-primary" on="page:Cart" label="Open cart">deploy &gt;</button></div>
+  </view>
+</snippet>
+
+<page name="Menu" doc="Menu for one category." title="Menu — Git Pizza MxDev" url="menu/{Category}" params="$Category: String" layout="Storefront.Shop_Layout" folder="Menu">
+  <div class="menu-root"><div class="menu-loading cards" role="status" aria-label="Loading menu"><div class="skeleton"/><div class="skeleton"/><div class="skeleton"/></div>
+    <view ds="mf:Menu_Get(Category=$Category, Query='')"><use s="Menu_Content" View="$currentObject"/></view></div>
+</page>
+<page name="Menu_Results" doc="Menu with search results." title="Menu — Git Pizza MxDev" url="search/{Query}" params="$Query: String" layout="Storefront.Shop_Layout" folder="Menu">
+  <div class="menu-root"><div class="menu-loading cards" role="status" aria-label="Loading menu"><div class="skeleton"/><div class="skeleton"/><div class="skeleton"/></div>
+    <view ds="mf:Menu_Get(Category='', Query=$Query)"><use s="Menu_Content" View="$currentObject"/></view></div>
+</page>
+
+<!-- SCR-04 module.info: dialog, bottom sheet on phones -->
+<page name="Item_Info" doc="Window with details of an item that needs no configuration." title="Item info — Git Pizza MxDev" params="$Product: Catalog.Product" layout="Storefront.Popup_Layout" folder="Menu">
+  <div class="!g-popup">
+    <behavior escape="close" trap="1"/>
+    <div class="scrim"><button class="!g-cover" on="close" label="Close item details"/></div>
+    <view ds="$Product">
+    <div class="modal sheet" role="dialog" aria-modal="true" aria-label="{FileName}: {Name}">
+      <div class="modal-head"><i n="info" class="c-primary"/><div style="flex:1;min-width:0"><div class="t-micro c-muted">module.info</div><h2 class="t-h3">{FileName}</h2></div><button class="icon-btn" on="close" label="Close item details"><i n="close"/></button></div>
+      <view ds="mf:Item_Get(Product=$currentObject)" name="dvItem">
+      <div class="modal-body"><div class="info-grid"><div><div class="img-frame"><img src="/assets/products/{$Product/ImageFile}" alt="{$Product/AltText}"/></div></div><div>
+        <div class="notice error" style="margin-bottom:12px" if="not($Product/IsOrderable)"><i n="block"/><div><strong>404: OUT_OF_STOCK.</strong> Sold out today.</div></div>
+        <h3 class="t-h2 c-primary">{$Product/Name}</h3><div class="c-secondary t-small">{$Product/RealName}</div><div class="row mt-8" style="gap:6px"><use s="Product_Badges" Product="$Product"/></div>
+        <p class="t-body-long" style="margin:12px 0 0">{$Product/Description}</p>
+        <dl class="facts"><dt>Serving</dt><dd>{ServingText}</dd><dt>Price</dt><dd class="price">{PriceText}</dd><dt>Calories</dt><dd>{CaloriesText}</dd><dt if="$Product/Caffeine != empty and $Product/Caffeine != ''">Caffeine</dt><dd if="$Product/Caffeine != empty and $Product/Caffeine != ''">{$Product/Caffeine}</dd><dt>Diet</dt><dd>{DietText}</dd><dt>Spice</dt><dd>{SpiceText}</dd></dl>
+        <raw tag="pre" class="code mt-8" role="group" aria-label="Default recipe. {$Product/SnippetLabel}" html="{$Product/SnippetHtml}" if="$Product/Category = Catalog.MenuCategory.PIZZAS"/></div></div>
+        <div class="panel panel-pad mt-16"><h3 class="section-label"><i n="health_and_safety"/><span>{AllergenTitle}</span></h3>
+          <raw tag="div" class="row" style="gap:6px" html="{AllergenHtml}"/>
+          <p class="t-micro c-muted mt-8" if="$Product/Category = Catalog.MenuCategory.PIZZAS">Default build. Changes in the configurator update allergens.</p>
+          <p class="t-small c-muted mt-8" style="margin-bottom:0">All items are prepared in a kitchen that handles gluten, milk, eggs, tree nuts, mustard, fish and other allergens. Cross-contact is possible. The Gluten-Free Fork crust is made without gluten ingredients but is not certified gluten-free.</p></div></div>
+      <div class="modal-foot">
+        <a class="btn btn-ghost" if="$Product/Category = Catalog.MenuCategory.PIZZAS" on="nf:Item_Configure(Product=$Product)" href="/p/configure/{$Product/ModuleKey}"><i n="tune" class="md"/>Configure this module →</a>
+        <div class="stepper" role="group" aria-label="Quantity" if="$Product/Category != Catalog.MenuCategory.PIZZAS"><span class="lbl">instances:</span><button on="nf:Item_ChangeQuantity(View=$currentObject, Step=-1)" label="Decrease quantity" disabled="@Quantity &lt;= 1 or not($Product/IsOrderable)">−</button><span class="val" aria-live="polite">{Quantity}</span><button on="nf:Item_ChangeQuantity(View=$currentObject, Step=1)" label="Increase quantity" disabled="@Quantity >= 10 or not($Product/IsOrderable)" hint="Maximum 10 per line">+</button></div>
+        <button class="btn btn-primary" on="nf:Item_Import(View=$currentObject)" if="$Product/IsOrderable" label="Add to cart"><i n="add_box" class="md"/>+ import</button>
+        <button class="btn btn-primary" disabled="true" if="not($Product/IsOrderable)" label="Sold out today"><i n="add_box" class="md"/>SOLD_OUT</button></div>
+      </view>
+    </div>
+    </view>
+  </div>
+</page>
+</ui>

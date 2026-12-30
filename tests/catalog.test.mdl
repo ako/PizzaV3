@@ -1,0 +1,82 @@
+mdl 1;
+-- Unit tests of the catalog rules: price, allergens, diet flags and availability (EP-02, EP-03).
+
+/**
+ * @test Seed data loads 25 products
+ * @expect $n = 25
+ */
+call microflow Catalog."Seed_Load"();
+retrieve $products from Catalog."Product";
+$n = count $products;
+/
+
+/**
+ * @test US-041 the default Inferno Payload costs 18.49 and leaves out jalapeños
+ * @expect $build/UnitPrice = 18.49
+ * @expect $build/RemovedCodes = ',jalapeno,'
+ * @expect $build/IsAvailable = true
+ */
+retrieve $product from Catalog."Product" where Code = 'PZ-05' first;
+$build = call microflow Catalog."Build_CreateDefault"(Product = $product);
+/
+
+/**
+ * @test US-045 Boolean Pepperoni Large with crust, cheese and two extras costs 30.99
+ * @expect $build/UnitPrice = 30.99
+ * @expect $build/ExtraCount = 2
+ * @expect $build/Modifiers = 'Large 14", Cheese-Stuffed v2, Buffalo Mozzarella, + Cherry tomatoes, + ''Nduja, − Dried Sicilian oregano'
+ */
+$build = create Catalog."Build" ("ProductCode" = 'PZ-02', "Size" = Catalog.ItemSize.LARGE, "CrustCode" = 'CR-04', "SauceCode" = 'SA-01', "CheeseCode" = 'CH-02', "ExtraCodes" = ',EX-11,EX-21,', "RemovedCodes" = ',oregano,', "Quantity" = 1);
+call microflow Catalog."Build_Recalculate"(Build = $build);
+/
+
+/**
+ * @test US-044 switching away from a default premium cheese never lowers the price
+ * @expect $build/UnitPrice = 18.49
+ */
+$build = create Catalog."Build" ("ProductCode" = 'PZ-05', "Size" = Catalog.ItemSize.MEDIUM, "CrustCode" = 'CR-01', "SauceCode" = 'SA-01', "CheeseCode" = 'CH-01', "ExtraCodes" = ',', "RemovedCodes" = ',jalapeno,', "Quantity" = 1);
+call microflow Catalog."Build_Recalculate"(Build = $build);
+/
+
+/**
+ * @test US-047 a gluten-free Low-Mem Garden is vegan and only lists tree nuts
+ * @expect $build/AllergenText = 'Tree nuts'
+ * @expect $build/IsVegan = true
+ * @expect $build/UnitPrice = 16.49
+ */
+$build = create Catalog."Build" ("ProductCode" = 'PZ-10', "Size" = Catalog.ItemSize.SMALL, "CrustCode" = 'CR-05', "SauceCode" = 'SA-05', "CheeseCode" = 'CH-03', "ExtraCodes" = ',', "RemovedCodes" = ',', "Quantity" = 1);
+call microflow Catalog."Build_Recalculate"(Build = $build);
+/
+
+/**
+ * @test US-047 mustard stays while the pulled pork is on the pizza
+ * @expect $build/AllergenText = 'Cereals containing gluten, Milk, Mustard'
+ * @expect $build/IsVegetarian = false
+ */
+$build = create Catalog."Build" ("ProductCode" = 'PZ-04', "Size" = Catalog.ItemSize.MEDIUM, "CrustCode" = 'CR-01', "SauceCode" = 'SA-01', "CheeseCode" = 'CH-01', "ExtraCodes" = ',', "RemovedCodes" = ',', "Quantity" = 1);
+call microflow Catalog."Build_Recalculate"(Build = $build);
+/
+
+/**
+ * @test US-051 a build with an out-of-stock ingredient is not available
+ * @expect $build/IsAvailable = false
+ */
+$build = create Catalog."Build" ("ProductCode" = 'PZ-01', "Size" = Catalog.ItemSize.MEDIUM, "CrustCode" = 'CR-01', "SauceCode" = 'SA-01', "CheeseCode" = 'CH-01', "ExtraCodes" = ',EX-09,', "RemovedCodes" = ',', "Quantity" = 1);
+call microflow Catalog."Build_Recalculate"(Build = $build);
+/
+
+/**
+ * @test US-031 Tiramisu Stack is sold out
+ * @expect $product/IsOrderable = false
+ */
+retrieve $product from Catalog."Product" where Code = 'DS-01' first;
+/
+
+/**
+ * @test Amounts are formatted as US dollars
+ * @expect $label = '$1,024.00'
+ * @expect $negative = '−$3.22'
+ */
+$label = call microflow Catalog."Money_Format"(Amount = 1024);
+$negative = call microflow Catalog."Money_Format"(Amount = -3.22);
+/

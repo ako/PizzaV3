@@ -1,0 +1,198 @@
+mdl 1;
+-- Menu (SCR-02) and item details (SCR-04).
+
+
+/** Search from the header (US-001): opens the menu with the results. */
+CREATE OR MODIFY MICROFLOW Storefront."Menu_Search" ($Shell: Storefront."ShellView") FOLDER 'Menu'
+BEGIN
+  IF trim($Shell/SearchText) = '' THEN
+    SHOW PAGE Storefront.Menu (Category = 'pizzas');
+  ELSE
+    SHOW PAGE Storefront.Menu_Results (Query = trim($Shell/SearchText));
+  END IF;
+END;
+
+/** The menu for a category or a search text. */
+CREATE OR MODIFY MICROFLOW Storefront."Menu_Get" ($Category: String, $Query: String) RETURNS Storefront."MenuView" AS $View FOLDER 'Menu'
+BEGIN
+  DECLARE $Wanted String = toLowerCase(trim($Category));
+  RETRIEVE $Products FROM Catalog."Product" WHERE Status = 'PUBLISHED';
+  $Pizzas = FILTER $Products WHERE $currentObject/Category = Catalog.MenuCategory.PIZZAS;
+  $Sides = FILTER $Products WHERE $currentObject/Category = Catalog.MenuCategory.SIDES;
+  $Drinks = FILTER $Products WHERE $currentObject/Category = Catalog.MenuCategory.DRINKS;
+  $Desserts = FILTER $Products WHERE $currentObject/Category = Catalog.MenuCategory.DESSERTS;
+  $PizzaCount = COUNT $Pizzas;
+  $SideCount = COUNT $Sides;
+  $DrinkCount = COUNT $Drinks;
+  $DessertCount = COUNT $Desserts;
+  $View = CREATE Storefront."MenuView" ("Category" = if $Wanted = 'sides' or $Wanted = 'drinks' or $Wanted = 'desserts' then $Wanted else 'pizzas', "SearchText" = $Query,
+    "PizzaCount" = $PizzaCount, "SideCount" = $SideCount, "DrinkCount" = $DrinkCount, "DessertCount" = $DessertCount, "ProductCount" = $PizzaCount + $SideCount + $DrinkCount + $DessertCount);
+  CALL MICROFLOW Storefront."Menu_Count" (View = $View);
+  CALL MICROFLOW Storefront."Menu_FillCart" (View = $View);
+  RETURN $View;
+END;
+
+/** Products for the current category or search, narrowed by the filters (US-027, US-033). */
+CREATE OR MODIFY MICROFLOW Storefront."Menu_ListProducts" ($View: Storefront."MenuView") RETURNS LIST OF Catalog."Product" AS $Matches FOLDER 'Menu'
+BEGIN
+  RETRIEVE $Products FROM Catalog."Product" WHERE Status = 'PUBLISHED' SORT BY SortOrder ASC;
+  DECLARE $Text String = if $View/SearchText = empty then '' else toLowerCase(trim($View/SearchText));
+  DECLARE $IsSearch Boolean = length($Text) >= 2;
+  $Matches = FILTER $Products WHERE (if $IsSearch then contains($currentObject/SearchText, $Text) else toLowerCase(getKey($currentObject/Category)) = $View/Category)
+    and (not($View/OnlyVegetarian) or $currentObject/IsVegetarian) and (not($View/OnlyVegan) or $currentObject/IsVegan)
+    and (not($View/OnlySpicy) or $currentObject/Spice != Catalog.SpiceLevel.NONE);
+  RETURN $Matches;
+END;
+
+/** Result line and empty states for the current selection. */
+CREATE OR MODIFY MICROFLOW Storefront."Menu_Count" ($View: Storefront."MenuView") FOLDER 'Menu'
+BEGIN
+  $Matches = CALL MICROFLOW Storefront."Menu_ListProducts" (View = $View);
+  $Count = COUNT $Matches;
+  DECLARE $Text String = if $View/SearchText = empty then '' else trim($View/SearchText);
+  DECLARE $IsSearch Boolean = length($Text) >= 2;
+  DECLARE $File String = if $View/Category = 'pizzas' then 'pizzas.json' else if $View/Category = 'sides' then 'sides.yml' else if $View/Category = 'drinks' then 'drinks.env' else 'desserts.md';
+  DECLARE $HasFilter Boolean = $View/OnlyVegetarian or $View/OnlyVegan or $View/OnlySpicy;
+  CHANGE $View ("IsSearch" = $IsSearch, "FileName" = $File, "ResultCount" = $Count,
+    "ResultLabel" = if length($Text) = 1 then 'Type at least 2 characters to search.' else if $IsSearch then toString($Count) + ' match' + (if $Count = 1 then '' else 'es') + ' for ''' + $Text + ''''
+      else toString($Count) + ' modules in ' + $File,
+    "HasNoMatch" = $Count = 0 and $IsSearch, "HasNoFiltered" = $Count = 0 and not($IsSearch) and $HasFilter);
+END;
+
+/** After typing in the search box. */
+CREATE OR MODIFY MICROFLOW Storefront."Menu_Refresh" ($View: Storefront."MenuView") FOLDER 'Menu'
+BEGIN
+  CALL MICROFLOW Storefront."Menu_Count" (View = $View);
+  CHANGE $View REFRESH;
+END;
+
+/** Opens a category tab; an active search ends. */
+CREATE OR MODIFY MICROFLOW Storefront."Menu_SelectCategory" ($View: Storefront."MenuView", $Category: String) FOLDER 'Menu'
+BEGIN
+  CHANGE $View ("Category" = $Category, "SearchText" = '');
+  CALL MICROFLOW Storefront."Menu_Refresh" (View = $View);
+END;
+
+/** Clears search and filters. */
+CREATE OR MODIFY MICROFLOW Storefront."Menu_Reset" ($View: Storefront."MenuView") FOLDER 'Menu'
+BEGIN
+  CHANGE $View ("SearchText" = '', "OnlyVegetarian" = false, "OnlyVegan" = false, "OnlySpicy" = false);
+  CALL MICROFLOW Storefront."Menu_Refresh" (View = $View);
+END;
+
+/** Switches one of the filters on or off. */
+CREATE OR MODIFY MICROFLOW Storefront."Menu_ToggleFilter" ($View: Storefront."MenuView", $Filter: String) FOLDER 'Menu'
+BEGIN
+  CHANGE $View ("OnlyVegetarian" = if $Filter = 'vegetarian' then not($View/OnlyVegetarian) else $View/OnlyVegetarian,
+    "OnlyVegan" = if $Filter = 'vegan' then not($View/OnlyVegan) else $View/OnlyVegan, "OnlySpicy" = if $Filter = 'spicy' then not($View/OnlySpicy) else $View/OnlySpicy);
+  CALL MICROFLOW Storefront."Menu_Refresh" (View = $View);
+END;
+
+/** Cart part of the menu: Terminal Debugger and the bar on phones (US-032). */
+CREATE OR MODIFY MICROFLOW Storefront."Menu_FillCart" ($View: Storefront."MenuView") FOLDER 'Menu'
+BEGIN
+  $Session = CALL MICROFLOW Ordering."Session_Get" ();
+  $Totals = CALL MICROFLOW Ordering."Cart_CalculateTotals" (Session = $Session, TipPercent = 0);
+  RETRIEVE $Lines FROM Ordering."CartLine" WHERE Ordering.CartLine_GuestSession = $Session;
+  $LineCount = COUNT $Lines;
+  $Total = CALL MICROFLOW Catalog."Money_Format" (Amount = $Totals/Subtotal - $Totals/Discount);
+  $Subtotal = CALL MICROFLOW Catalog."Money_Format" (Amount = $Totals/Subtotal);
+  CHANGE $View ("ItemCount" = $Totals/ItemCount, "HasItems" = $Totals/ItemCount > 0, "TotalLabel" = $Total, "SubtotalLabel" = $Subtotal,
+    "InstalledLabel" = '[INFO] ' + toString($Totals/ItemCount) + (if $Totals/ItemCount = 1 then ' dependency' else ' dependencies') + ' installed.',
+    "MoreLabel" = if $LineCount > 8 then '… ' + toString($LineCount - 8) + ' more' else '');
+END;
+
+CREATE OR MODIFY MICROFLOW Storefront."Menu_RefreshCart" ($View: Storefront."MenuView") FOLDER 'Menu'
+BEGIN
+  CALL MICROFLOW Storefront."Menu_FillCart" (View = $View);
+  CHANGE $View REFRESH;
+END;
+
+/** The rows of the small cart beside the menu. */
+CREATE OR MODIFY MICROFLOW Storefront."Menu_ListCart" ($View: Storefront."MenuView") RETURNS LIST OF Storefront."DebugRow" AS $Rows FOLDER 'Menu'
+BEGIN
+  $Rows = CREATE LIST OF Storefront."DebugRow";
+  IF not($View/HasItems) THEN
+    RETURN $Rows;
+  END IF;
+  $Session = CALL MICROFLOW Ordering."Session_Get" ();
+  RETRIEVE $Lines FROM Ordering."CartLine" WHERE Ordering.CartLine_GuestSession = $Session SORT BY LineNo ASC LIMIT 8;
+  LOOP $Line IN $Lines BEGIN
+    $Amount = CALL MICROFLOW Catalog."Money_Format" (Amount = $Line/LineTotal);
+    $Row = CREATE Storefront."DebugRow" ("AmountLabel" = $Amount,
+      "Label" = toString($Line/Quantity) + '× ' + $Line/ProductName + (if $Line/Category = Catalog.MenuCategory.PIZZAS then ' (' + getCaption($Line/Size) + ')' else ''));
+    ADD $Row TO $Rows;
+  END LOOP;
+  RETURN $Rows;
+END;
+
+/** Facts for module.info (US-029, US-030). */
+CREATE OR MODIFY MICROFLOW Storefront."Item_Get" ($Product: Catalog."Product") RETURNS Storefront."ItemView" AS $View FOLDER 'Menu'
+BEGIN
+  -- The browser names the product, so what a visitor may not see is refused here.
+  @caption 'On the menu?'
+  IF $Product = empty or $Product/Status != Catalog.ProductStatus.PUBLISHED THEN
+    RETURN empty;
+  END IF;
+  DECLARE $IsPizza Boolean = $Product/Category = Catalog.MenuCategory.PIZZAS;
+  DECLARE $Price String = '';
+  DECLARE $Calories String = toString($Product/KcalRegular) + ' kcal';
+  IF $IsPizza THEN
+    $Small = CALL MICROFLOW Catalog."Money_Format" (Amount = if $Product/PriceSmall = empty then 0 else $Product/PriceSmall);
+    $Medium = CALL MICROFLOW Catalog."Money_Format" (Amount = $Product/PriceMedium);
+    $Large = CALL MICROFLOW Catalog."Money_Format" (Amount = if $Product/PriceLarge = empty then 0 else $Product/PriceLarge);
+    SET $Price = $Medium + ' (Small ' + (if $Product/PriceSmall = empty then '—' else $Small) + ' · Large ' + (if $Product/PriceLarge = empty then '—' else $Large) + ')';
+    DECLARE $Least Integer = if $Product/KcalSmall = empty then $Product/KcalMedium else $Product/KcalSmall;
+    DECLARE $Most Integer = if $Product/KcalLarge = empty then $Product/KcalMedium else $Product/KcalLarge;
+    SET $Calories = formatDecimal($Least, '#,##0', 'en_US') + (if $Least = $Most then '' else '–' + formatDecimal($Most, '#,##0', 'en_US')) + ' kcal (whole pizza, by size)';
+  ELSE
+    $Regular = CALL MICROFLOW Catalog."Money_Format" (Amount = $Product/PriceRegular);
+    SET $Price = $Regular;
+  END IF;
+  RETRIEVE $All FROM Catalog."Allergen" SORT BY SortOrder ASC;
+  $Present = FILTER $All WHERE contains($Product/AllergenCodes, ',' + $currentObject/Code + ',');
+  $Chips = REDUCE $Present FROM '' AS String USING $currentResult + '<span class="g-chip g-tag-spice">' + $currentObject/Caption + '</span>';
+  $View = CREATE Storefront."ItemView" ("ProductCode" = $Product/Code, "PriceText" = $Price, "CaloriesText" = $Calories,
+    "ServingText" = if $IsPizza then 'Medium 12" · ' + (if $Product/PriceSmall = empty then '1 piece' else '8 slices') else $Product/Serving,
+    "DietText" = if $Product/IsVegan then '<Vegan />' else if $Product/IsVegetarian then '<Vegetarian />' else 'Not vegetarian',
+    "SpiceText" = if $Product/Spice = Catalog.SpiceLevel.HOT then 'Hot (3)' else if $Product/Spice = Catalog.SpiceLevel.MEDIUM then 'Medium (2)' else if $Product/Spice = Catalog.SpiceLevel.MILD then 'Mild (1)' else 'Not spicy (0)',
+    "AllergenTitle" = if $IsPizza then 'Allergens (default configuration)' else 'Allergens',
+    "AllergenHtml" = if $Chips = '' then '<span class="g-chip g-tag-badge">No major allergens</span>' else $Chips);
+  RETURN $View;
+END;
+
+/** Quantity from 1 to 10. */
+CREATE OR MODIFY NANOFLOW Storefront."Item_ChangeQuantity" ($View: Storefront."ItemView", $Step: Integer) FOLDER 'Menu'
+BEGIN
+  CHANGE $View ("Quantity" = max(1, min(10, $View/Quantity + $Step))) REFRESH;
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Item_Import" ($View: Storefront."ItemView") FOLDER 'Menu'
+BEGIN
+  $Notice = CALL MICROFLOW Storefront."Product_AddToCart" (ProductCode = $View/ProductCode, Quantity = $View/Quantity);
+  IF $Notice/IsDone THEN
+    CLOSE PAGE;
+  END IF;
+  CALL NANOFLOW Storefront."Notice_Show" (Notice = $Notice);
+END;
+
+/** From module.info to the configurator. */
+CREATE OR MODIFY NANOFLOW Storefront."Item_Configure" ($Product: Catalog."Product") FOLDER 'Menu'
+BEGIN
+  SHOW PAGE Storefront.Configurator (ModuleKey = $Product/ModuleKey) WITH NumberOfPagesToClose = 1;
+END;
+
+-- Access of the visitor: exactly the flows that pages and nanoflows call (maintained by tools/ui2mdl.py).
+GRANT EXECUTE ON MICROFLOW Storefront.Menu_Search TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Menu_Get TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Menu_ListProducts TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Menu_Refresh TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Menu_SelectCategory TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Menu_Reset TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Menu_ToggleFilter TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Menu_RefreshCart TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Menu_ListCart TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Item_Get TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Item_ChangeQuantity TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Item_Import TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Item_Configure TO Storefront."Guest";

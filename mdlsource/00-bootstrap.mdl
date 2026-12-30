@@ -1,0 +1,3 @@
+mdl 1;
+-- App-wide security: one anonymous role. There are no accounts (US-001: no account button).
+ALTER USER ROLE "Guest" ADD MODULE ROLES (Catalog."Guest");

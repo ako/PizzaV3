@@ -1,0 +1,54 @@
+<ui>
+<!-- Error pages outside the shop frame (SCR-40, SCR-41); the trace is fixed themed text (US-289) -->
+<page name="NotFound" doc="Page for an address that does not exist." title="Page not found — Git Pizza MxDev" url="not-found" layout="Storefront.Bare_Layout" folder="Errors" vars="$showAll: Boolean = false">
+  <behavior load="nf:ErrorPage_Load"/>
+  <div class="grid-page">
+  <div class="code-rain"/>
+  <main class="err-page"><div class="err-wrap">
+    <a class="err-logo" on="page:Home" href="/" label="Git Pizza MxDev home"><img src="/assets/brand/logo-horizontal.svg" alt="Git Pizza MxDev logo" width="271" height="48"/></a>
+    <div class="err-head"><img class="err-illus" src="/assets/illustrations/error-crust-not-found.png" alt="" width="240" height="180"/><div style="flex:1;min-width:260px">
+      <h1 style="margin:0"><span class="err-code"><i n="report"/>ERROR 404</span><span class="t-h1 err-title" style="display:block">CRUST_NOT_FOUND <span class="cursor amber"/></span><span class="sr-only"> — Page not found</span></h1>
+      <p class="t-body-long" style="margin:0">The page or record you asked for doesn't exist. It may have been archived, or the demo was reset.</p></div></div>
+    <section class="term" aria-label="Stack trace (decorative)"><div class="term-bar"><span class="dots"><i/><i/><i/></span><span>stack_trace.log</span></div>
+      <div class="term-body trace" dyn="if $showAll then '' else 'collapsed'">
+        <div><span class="ln">1</span><span class="c-error">[FATAL] Uncaught ReferenceError: 'crust' is not defined in scope.</span></div>
+        <div><span class="ln">2</span><span class="k">at</span> <span class="f">Kitchen.assemble</span><span>(</span><span class="s">"/menu/pizzas/pineapple-on-mainframe"</span><span>) </span><span class="cm">// kitchen.ts:102:14</span></div>
+        <div><span class="ln">3</span><span class="k">at</span> <span class="f">Oven.bake</span><span>({{ temp: </span><span class="n">850</span><span>, unit: </span><span class="s">'F'</span><span> }) </span><span class="cm">// oven.ts:45:22</span></div>
+        <div><span class="ln">4</span><span class="k">at</span> <span class="f">Router.resolve</span><span>(</span><span class="s">"/menu/pizzas/pineapple-on-mainframe"</span><span>) </span><span class="cm">// router.ts:12:3</span></div>
+        <div><span class="ln">5</span><span class="k">at</span> <span class="f">GitPizza.boot</span><span>() </span><span class="cm">// main.js:1:1</span></div>
+        <button class="btn btn-ghost btn-sm more" on="set:$showAll = true" if="not($showAll)">Show more</button>
+      </div></section>
+    <div class="t-small"><span class="cm">// SUGGESTED RESOLUTION:</span> Re-synchronize with the main branch.</div>
+    <div class="row err-actions"><a class="btn btn-primary" on="page:Home" href="/" label="Go to the home page"><i n="terminal" class="md"/>RETURN_TO_MAIN</a>
+      <a class="btn btn-secondary" on="mf:Track_Open" href="/p/track" label="Track order"><i n="route" class="md"/>./track.log</a></div>
+    <div class="t-micro c-muted" aria-hidden="true">LATENCY <raw tag="span" class="!gp-latency" data-role="latency"/> ms · STATUS 404 · UPTIME <raw tag="span" class="!gp-uptime" data-role="uptime"/></div>
+  </div></main>
+  </div>
+</page>
+
+<page name="ServerError" doc="Page for an unexpected error, with an incident code." title="Unexpected error — Git Pizza MxDev" url="error" layout="Storefront.Bare_Layout" folder="Errors" vars="$showAll: Boolean = false">
+  <behavior load="nf:ErrorPage_Load"/>
+  <div class="grid-page">
+  <div class="code-rain"/>
+  <main class="err-page"><div class="err-wrap">
+    <a class="err-logo" on="page:Home" href="/" label="Git Pizza MxDev home"><img src="/assets/brand/logo-horizontal.svg" alt="Git Pizza MxDev logo" width="271" height="48"/></a>
+    <div class="err-head"><img class="err-illus" src="/assets/illustrations/error-seg-fault.png" alt="" width="240" height="180"/><div style="flex:1;min-width:260px">
+      <h1 style="margin:0"><span class="err-code"><i n="bug_report"/>ERROR 500</span><span class="t-h1 err-title" style="display:block">SEG_FAULT <span class="cursor amber"/></span><span class="sr-only"> — Unexpected error</span></h1>
+      <p class="t-body-long" style="margin:0">Something went wrong on our side. Your manifest and orders are safe.</p>
+      <view ds="mf:Incident_Register"><p class="t-small c-secondary" style="margin:8px 0 0">INCIDENT_ID: <code>{IncidentCode}</code></p></view></div></div>
+    <section class="term" aria-label="Stack trace (decorative)"><div class="term-bar"><span class="dots"><i/><i/><i/></span><span>stack_trace.log</span></div>
+      <div class="term-body trace" dyn="if $showAll then '' else 'collapsed'">
+        <div><span class="ln">1</span><span class="c-error">[FATAL] Segmentation fault in OvenCluster.dispatch()</span></div>
+        <div><span class="ln">2</span><span class="k">at</span> <span class="f">Pipeline.run</span><span>() </span><span class="cm">// pipeline.ts:88:7</span></div>
+        <div><span class="ln">3</span><span class="k">at</span> <span class="f">Kitchen.handle</span><span>() </span><span class="cm">// kitchen.ts:211:9</span></div>
+        <div><span class="ln">4</span><span class="k">at</span> <span class="f">GitPizza.boot</span><span>() </span><span class="cm">// main.js:1:1</span></div>
+        <button class="btn btn-ghost btn-sm more" on="set:$showAll = true" if="not($showAll)">Show more</button>
+      </div></section>
+    <div class="t-small"><span class="cm">// SUGGESTED RESOLUTION:</span> Re-synchronize with the main branch.</div>
+    <div class="row err-actions"><button class="btn btn-primary" on="nf:ErrorPage_Retry" label="Try again"><i n="refresh" class="md"/>RETRY_DEPLOYMENT</button>
+      <a class="btn btn-secondary" on="page:Home" href="/" label="Go to the home page"><i n="terminal" class="md"/>RETURN_TO_MAIN</a></div>
+    <div class="t-micro c-muted" aria-hidden="true">LATENCY <raw tag="span" class="!gp-latency" data-role="latency"/> ms · STATUS SEG_FAULT · UPTIME <raw tag="span" class="!gp-uptime" data-role="uptime"/></div>
+  </div></main>
+  </div>
+</page>
+</ui>

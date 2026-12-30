@@ -1,0 +1,456 @@
+mdl 1;
+-- Checkout, payment sheet and confirmation (EP-05, EP-06).
+
+/** The checkout form of this session, filled with what was entered before. */
+CREATE OR MODIFY MICROFLOW Storefront."Checkout_Get" () RETURNS Storefront."CheckoutView" AS $View FOLDER 'Checkout'
+BEGIN
+  $Session = CALL MICROFLOW Ordering."Session_Get" ();
+  CALL MICROFLOW Ordering."Cart_Refresh" (Session = $Session);
+  $Checkout = CALL MICROFLOW Ordering."Checkout_Load" (Session = $Session);
+  $View = CREATE Storefront."CheckoutView" ("SubmitToken" = $Checkout/SubmitToken, "IsDelivery" = $Checkout/OrderType = Ordering.OrderType.DELIVERY,
+    "ContactName" = $Checkout/ContactName, "ContactEmail" = $Checkout/ContactEmail, "AddressLine1" = $Checkout/AddressLine1, "AddressLine2" = $Checkout/AddressLine2,
+    "City" = $Checkout/City, "ZipCode" = $Checkout/ZipCode, "DeliveryNotes" = $Checkout/DeliveryNotes, "TipPercent" = $Checkout/TipPercent, "PaymentMethod" = $Checkout/PaymentMethod, "TestCard" = $Checkout/TestCard);
+  CALL MICROFLOW Ordering."Checkout_CheckZone" (Checkout = $Checkout);
+  CALL MICROFLOW Storefront."Checkout_Fill" (View = $View, Session = $Session, Checkout = $Checkout);
+  RETURN $View;
+END;
+
+/** The checkout as the Ordering module knows it. */
+CREATE OR MODIFY MICROFLOW Storefront."Checkout_Read" ($View: Storefront."CheckoutView") RETURNS Ordering."Checkout" AS $Checkout FOLDER 'Checkout'
+BEGIN
+  $Checkout = CREATE Ordering."Checkout" ("SubmitToken" = $View/SubmitToken, "OrderType" = if $View/IsDelivery then Ordering.OrderType.DELIVERY else Ordering.OrderType.PICKUP,
+    "ContactName" = $View/ContactName, "ContactEmail" = $View/ContactEmail, "ContactPhone" = $View/ContactPhone, "AddressLine1" = $View/AddressLine1, "AddressLine2" = $View/AddressLine2,
+    "City" = $View/City, "StateCode" = $View/StateCode, "ZipCode" = $View/ZipCode, "DeliveryNotes" = $View/DeliveryNotes, "TipPercent" = $View/TipPercent, "PaymentMethod" = $View/PaymentMethod, "TestCard" = $View/TestCard);
+  RETURN $Checkout;
+END;
+
+/** Amounts, zone, coupon and messages of the checkout. */
+CREATE OR MODIFY MICROFLOW Storefront."Checkout_Fill" ($View: Storefront."CheckoutView", $Session: Ordering."GuestSession", $Checkout: Ordering."Checkout") FOLDER 'Checkout'
+BEGIN
+  $Totals = CALL MICROFLOW Ordering."Cart_CalculateTotals" (Session = $Session, TipPercent = $View/TipPercent);
+  $CartError = CALL MICROFLOW Ordering."Cart_FindProblem" (Session = $Session, IsDelivery = $View/IsDelivery);
+  DECLARE $IsBelow Boolean = $View/IsDelivery and $Totals/MissingForMinimum > 0;
+  DECLARE $IsApplied Boolean = $Totals/CouponState = Ordering.CouponState.APPLIED;
+  CHANGE $View ("HasItems" = $Totals/ItemCount > 0, "CartError" = if $IsBelow then '' else $CartError, "IsBlocked" = $CartError != '',
+    "ContactPhone" = $Checkout/ContactPhone, "StateCode" = toUpperCase(trim($Checkout/StateCode)),
+    "HasCoupon" = $Session/CouponCode != empty and $Session/CouponCode != '', "IsCouponApplied" = $IsApplied, "CouponText" = 'Coupon ' + $Session/CouponCode + ': ' + $Totals/CouponMessage,
+    "FeeNote" = if $Totals/FeeWaiver = Ordering.FeeWaiver.COUPON then 'FREE_DISPATCH' else '', "HasDiscount" = $Totals/Discount > 0,
+    "DiscountTitle" = 'DISCOUNT (' + $Session/CouponCode + ')', "TipTitle" = 'COURIER_TIP (' + toString($Totals/TipPercent) + '%)');
+  CALL MICROFLOW Storefront."Checkout_FillAmounts" (View = $View, Totals = $Totals);
+  CALL MICROFLOW Storefront."Checkout_FillZone" (View = $View, Checkout = $Checkout);
+END;
+
+/** All amounts as text. */
+CREATE OR MODIFY MICROFLOW Storefront."Checkout_FillAmounts" ($View: Storefront."CheckoutView", $Totals: Ordering."Totals") FOLDER 'Checkout'
+BEGIN
+  DECLARE $Base Decimal = $Totals/Subtotal - $Totals/Discount;
+  $Subtotal = CALL MICROFLOW Catalog."Money_Format" (Amount = $Totals/Subtotal);
+  $Discount = CALL MICROFLOW Catalog."Money_Format" (Amount = 0 - $Totals/Discount);
+  $Fee = CALL MICROFLOW Catalog."Money_Format" (Amount = $Totals/DeliveryFee);
+  $Tax = CALL MICROFLOW Catalog."Money_Format" (Amount = $Totals/Tax);
+  $Tip = CALL MICROFLOW Catalog."Money_Format" (Amount = $Totals/Tip);
+  $Total = CALL MICROFLOW Catalog."Money_Format" (Amount = $Totals/Total);
+  $None = CALL MICROFLOW Catalog."Money_Format" (Amount = 0);
+  $Tip10 = CALL MICROFLOW Catalog."Money_Format" (Amount = round($Base * 10 div 100, 2));
+  $Tip15 = CALL MICROFLOW Catalog."Money_Format" (Amount = round($Base * 15 div 100, 2));
+  $Tip20 = CALL MICROFLOW Catalog."Money_Format" (Amount = round($Base * 20 div 100, 2));
+  $StandardFee = CALL MICROFLOW Catalog."Money_Format" (Amount = @Ordering.DeliveryFee);
+  $FreeFrom = CALL MICROFLOW Catalog."Money_Format" (Amount = @Ordering.FreeDeliveryFrom);
+  $Minimum = CALL MICROFLOW Catalog."Money_Format" (Amount = @Ordering.DeliveryMinimum);
+  $Missing = CALL MICROFLOW Catalog."Money_Format" (Amount = $Totals/MissingForMinimum);
+  CHANGE $View ("SubtotalLabel" = $Subtotal, "DiscountLabel" = $Discount, "FeeLabel" = $Fee, "TaxLabel" = $Tax, "TipLabel" = $Tip, "TotalLabel" = $Total,
+    "Tip0Label" = $None, "Tip10Label" = $Tip10, "Tip15Label" = $Tip15, "Tip20Label" = $Tip20,
+    "FeeNote" = if $Totals/FeeWaiver = Ordering.FeeWaiver.THRESHOLD then 'free from ' + $FreeFrom else $View/FeeNote,
+    "DeliveryHint" = 'to an address in San Francisco · ' + $StandardFee + ', free from ' + $FreeFrom,
+    "MinimumText" = if $View/IsDelivery and $Totals/MissingForMinimum > 0 then 'Delivery requires a subtotal of ' + $Minimum + '. Add ' + $Missing + ' more or choose pickup.' else '');
+END;
+
+/** Delivery zone, map pin and expected time (US-083, US-093, US-097). */
+CREATE OR MODIFY MICROFLOW Storefront."Checkout_FillZone" ($View: Storefront."CheckoutView", $Checkout: Ordering."Checkout") FOLDER 'Checkout'
+BEGIN
+  DECLARE $IsInZone Boolean = $Checkout/ZoneName != empty;
+  DECLARE $IsOutside Boolean = not($IsInZone) and contains($Checkout/ZipError, 'outside');
+  DECLARE $Miles Decimal = $Checkout/DistanceMiles;
+  $Ready = CALL JAVA ACTION Ordering."StoreTime_Format" (Moment = addSeconds([%CurrentDateTime%], round(140 div @Simulation.SpeedFactor)), Pattern = 'HH:mm');
+  $Wait = CALL MICROFLOW Simulation."Duration_Format" (Seconds = 140);
+  CHANGE $View ("IsInZone" = $IsInZone,
+    "ZoneText" = if $IsInZone then 'ZONE_OK · ZIP ' + $Checkout/ZipCode + ' · ' + $Checkout/ZoneName + ' · ' + formatDecimal($Miles, '0.0') + ' mi from the kitchen — in delivery zone' else '',
+    "OutsideText" = if $IsOutside then $Checkout/ZipError else '', "ZipError" = if $IsOutside then '' else $Checkout/ZipError,
+    "PinStyle" = 'left:' + toString(30 + $Miles * 18) + '%;top:' + toString(62 - $Miles * 12) + '%', "DistanceLabel" = formatDecimal($Miles, '0.0') + ' mi',
+    "EtaText" = if $IsInZone then '~' + toString(round((235 + 40 * $Miles) div 60 div @Simulation.SpeedFactor)) + ' min after payment' else 'enter a ZIP in the zone',
+    "ReadyText" = 'Estimated ready time ~' + $Ready + ' (' + $Wait + ' after payment, compressed demo time). We show the exact time on the tracking page.');
+END;
+
+/** Checks again after a field, the order type, the tip or the cart changed; required fields only complain after the first attempt to order. */
+CREATE OR MODIFY MICROFLOW Storefront."Checkout_Refresh" ($View: Storefront."CheckoutView") FOLDER 'Checkout'
+BEGIN
+  $Session = CALL MICROFLOW Ordering."Session_Get" ();
+  $Checkout = CALL MICROFLOW Storefront."Checkout_Read" (View = $View);
+  CALL MICROFLOW Ordering."Checkout_Validate" (Checkout = $Checkout);
+  CALL MICROFLOW Ordering."Checkout_Save" (Session = $Session, Checkout = $Checkout);
+  CALL MICROFLOW Storefront."Checkout_ShowErrors" (View = $View, Checkout = $Checkout);
+  CALL MICROFLOW Storefront."Checkout_Fill" (View = $View, Session = $Session, Checkout = $Checkout);
+  CHANGE $View REFRESH;
+END;
+
+/** Puts the messages of the validation at their fields and into the summary (US-091). */
+CREATE OR MODIFY MICROFLOW Storefront."Checkout_ShowErrors" ($View: Storefront."CheckoutView", $Checkout: Ordering."Checkout") FOLDER 'Checkout'
+BEGIN
+  DECLARE $IsShown Boolean = $View/HasTried;
+  DECLARE $Text String = (if $Checkout/Line1Error = '' then '' else ' · ' + $Checkout/Line1Error) + (if $Checkout/CityError = '' then '' else ' · ' + $Checkout/CityError)
+    + (if $Checkout/StateError = '' then '' else ' · ' + $Checkout/StateError) + (if trim($Checkout/ZipError) = '' then '' else ' · ' + $Checkout/ZipError)
+    + (if $Checkout/NameError = '' then '' else ' · ' + $Checkout/NameError) + (if $Checkout/EmailError = '' then '' else ' · ' + $Checkout/EmailError)
+    + (if $Checkout/PhoneError = '' then '' else ' · ' + $Checkout/PhoneError) + (if $Checkout/PaymentError = '' then '' else ' · ' + $Checkout/PaymentError);
+  CHANGE $View ("ErrorCount" = if $IsShown then $Checkout/ErrorCount else 0, "ErrorText" = if $Text = '' then '' else substring($Text, 3),
+    "Line1Error" = if $IsShown then $Checkout/Line1Error else '', "CityError" = if $IsShown then $Checkout/CityError else '', "StateError" = if $IsShown then $Checkout/StateError else '',
+    "NameError" = if $IsShown then $Checkout/NameError else '', "EmailError" = if $IsShown then $Checkout/EmailError else '', "PhoneError" = if $IsShown then $Checkout/PhoneError else '',
+    "PaymentError" = if $IsShown then $Checkout/PaymentError else '');
+  @caption 'Only the ZIP missing?'
+  IF not($IsShown) and $Checkout/ZipError = 'ZIP_CODE is required' THEN
+    CHANGE $Checkout ("ZipError" = '');
+  END IF;
+END;
+
+CREATE OR MODIFY MICROFLOW Storefront."Checkout_SetType" ($View: Storefront."CheckoutView", $IsDelivery: Boolean) FOLDER 'Checkout'
+BEGIN
+  CHANGE $View ("IsDelivery" = $IsDelivery);
+  CALL MICROFLOW Storefront."Checkout_Refresh" (View = $View);
+END;
+
+CREATE OR MODIFY MICROFLOW Storefront."Checkout_SetPayment" ($View: Storefront."CheckoutView", $PaymentMethod: Enumeration(Ordering."PaymentMethod"), $TestCard: Enumeration(Ordering."TestCard")) FOLDER 'Checkout'
+BEGIN
+  CHANGE $View ("PaymentMethod" = $PaymentMethod, "TestCard" = $TestCard);
+  CALL MICROFLOW Storefront."Checkout_Refresh" (View = $View);
+END;
+
+/** Sets the tip to one of the offered percentages; anything else is ignored. */
+CREATE OR MODIFY MICROFLOW Storefront."Checkout_SetTip" ($View: Storefront."CheckoutView", $Percent: Integer) FOLDER 'Checkout'
+BEGIN
+  @caption 'Offered tip?'
+  IF $Percent = 0 or $Percent = 10 or $Percent = 15 or $Percent = 20 THEN
+    CHANGE $View ("TipPercent" = $Percent);
+  END IF;
+  CALL MICROFLOW Storefront."Checkout_Refresh" (View = $View);
+END;
+
+CREATE OR MODIFY MICROFLOW Storefront."Checkout_ListRows" ($View: Storefront."CheckoutView") RETURNS LIST OF Storefront."CartRow" AS $Rows FOLDER 'Checkout'
+BEGIN
+  $Session = CALL MICROFLOW Ordering."Session_Get" ();
+  $Rows = CALL MICROFLOW Storefront."Cart_BuildRows" (Session = $Session);
+  RETURN $Rows;
+END;
+
+/** Execute Order --force: returns the number of the order, or 0 when something has to be corrected first (US-091). */
+CREATE OR MODIFY MICROFLOW Storefront."Checkout_Submit" ($View: Storefront."CheckoutView") RETURNS Integer AS $Number FOLDER 'Checkout'
+BEGIN
+  $Session = CALL MICROFLOW Ordering."Session_Get" ();
+  $Checkout = CALL MICROFLOW Storefront."Checkout_Read" (View = $View);
+  $Order = CALL MICROFLOW Ordering."Order_Place" (Session = $Session, Checkout = $Checkout);
+  CALL MICROFLOW Ordering."Checkout_Save" (Session = $Session, Checkout = $Checkout);
+  IF $Order != empty THEN
+    RETURN $Order/OrderNumber;
+  END IF;
+  CHANGE $View ("HasTried" = true);
+  CALL MICROFLOW Storefront."Checkout_ShowErrors" (View = $View, Checkout = $Checkout);
+  CALL MICROFLOW Storefront."Checkout_Fill" (View = $View, Session = $Session, Checkout = $Checkout);
+  CHANGE $View REFRESH;
+  RETURN 0;
+END;
+
+/** Nothing to order: back to the menu (US-092). */
+CREATE OR MODIFY NANOFLOW Storefront."Checkout_Start" ($View: Storefront."CheckoutView") FOLDER 'Checkout'
+BEGIN
+  IF not($View/HasItems) THEN
+    CALL JAVASCRIPT ACTION Storefront."Toast_Show" (Message = 'MANIFEST.LOCK is empty. Import a module first.', Tone = 'INFO', ActionLabel = '', ActionEvent = '');
+    SHOW PAGE Storefront.Menu (Category = 'pizzas');
+  END IF;
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Checkout_Execute" ($View: Storefront."CheckoutView") FOLDER 'Checkout'
+BEGIN
+  $Number = CALL MICROFLOW Storefront."Checkout_Submit" (View = $View);
+  IF $Number > 0 THEN
+    SHOW PAGE Storefront.Payment (OrderNumber = $Number);
+  ELSE
+    CALL JAVASCRIPT ACTION Storefront."Element_Focus" (Selector = '.g-co .g-invalid input, .g-co .g-switch-type, .g-co .g-pay-list.g-invalid .g-opt, .g-cart-problem .g-a');
+  END IF;
+END;
+
+/** The payment sheet of an order of this session (US-102). */
+CREATE OR MODIFY MICROFLOW Storefront."Payment_Get" ($OrderNumber: Integer) RETURNS Storefront."PaymentView" AS $View FOLDER 'Payment'
+BEGIN
+  $View = CREATE Storefront."PaymentView" ("OrderNumber" = $OrderNumber, "State" = 'NONE');
+  CALL MICROFLOW Storefront."Payment_Fill" (View = $View);
+  RETURN $View;
+END;
+
+/** State of the payment as text. */
+CREATE OR MODIFY MICROFLOW Storefront."Payment_Fill" ($View: Storefront."PaymentView") FOLDER 'Payment'
+BEGIN
+  $Session = CALL MICROFLOW Ordering."Session_Get" ();
+  $Order = CALL MICROFLOW Ordering."Order_GetForSession" (Session = $Session, OrderNumber = $View/OrderNumber);
+  IF $Order = empty THEN
+    CHANGE $View ("State" = 'NONE', "Title" = 'PAYMENT_PROTOCOL', "HeadLabel" = 'PAYMENT_PROTOCOL');
+    RETURN;
+  END IF;
+  RETRIEVE $Attempts FROM Ordering."PaymentAttempt" WHERE Ordering.PaymentAttempt_CustomerOrder = $Order SORT BY AttemptNo DESC;
+  $Attempt = HEAD $Attempts;
+  $Total = CALL MICROFLOW Catalog."Money_Format" (Amount = $Order/Total);
+  RETRIEVE $Lines FROM Ordering."LogLine" WHERE Ordering.LogLine_CustomerOrder = $Order;
+  $LogCount = COUNT $Lines;
+  DECLARE $State String = if $Order/OrderStatus = Ordering.OrderStatus.PAYMENT_PENDING then 'PROCESSING' else if $Order/OrderStatus = Ordering.OrderStatus.PAYMENT_FAILED then 'FAILED'
+    else if $Order/OrderStatus = Ordering.OrderStatus.CANCELLED then 'ROLLED_BACK' else 'DONE';
+  DECLARE $Maximum String = toString(@Ordering.MaxPaymentAttempts);
+  DECLARE $Number Integer = $Attempt/AttemptNo;
+  DECLARE $LastBar String = if $State = 'PROCESSING' then 'g-r' else if $State = 'DONE' then 'g-s' else 'g-f';
+  $Seconds = CALL MICROFLOW Simulation."Order_StepSeconds" (Order = $Order, Status = Ordering.OrderStatus.PAYMENT_PENDING);
+  DECLARE $Reason String = if $Order/CancelReason = empty then '' else $Order/CancelReason;
+  DECLARE $Left Integer = @Ordering.MaxPaymentAttempts - $Number;
+  IF $View/AttemptNo != $Number THEN
+    CHANGE $View ("PaymentMethod" = $Attempt/PaymentMethod, "TestCard" = $Attempt/TestCard);
+  END IF;
+  CHANGE $View ("State" = $State, "OrderLabel" = $Order/OrderLabel, "HeadLabel" = 'PAYMENT_PROTOCOL · ' + $Order/OrderLabel + ' · #' + $Order/CommitHash, "MethodLabel" = $Order/PaymentLabel, "TotalLabel" = $Total, "LogCount" = $LogCount,
+    "Title" = if $State = 'FAILED' then 'ERROR 402 // PAYMENT_FAILED' else if $State = 'ROLLED_BACK' then 'ROLLED_BACK // ' + toLowerCase(substring($Reason, 0, min(1, length($Reason)))) + substring($Reason, min(1, length($Reason))) else if $State = 'DONE' then 'Payment confirmed' else 'Processing payment…',
+    "AttemptNo" = $Number, "AttemptLabel" = 'Attempt ' + toString($Number) + ' of ' + $Maximum,
+    "LeftText" = toString($Left) + ' attempt' + (if $Left = 1 then '' else 's') + ' left',
+    "First" = if $Number = 1 then $LastBar else 'g-f', "Second" = if $Number = 2 then $LastBar else if $Number > 2 then 'g-f' else '', "Third" = if $Number = 3 then $LastBar else '',
+    "BarStyle" = 'animation-duration:' + formatDecimal($Seconds div @Simulation.SpeedFactor, '0.0') + 's',
+    "FailureText" = if $Attempt/FailureCode = empty then '' else getCaption($Attempt/FailureCode) + '.',
+    "FailureHint" = 'Attempt ' + toString($Number) + ' of ' + $Maximum + ' failed. Choose a payment method and retry, or cancel the order. Your manifest is unchanged.',
+    "RollbackText" = (if $Reason = '' then '' else $Reason + '. ') + 'You were not charged. Your manifest is unchanged — you can review it and check out again.');
+END;
+
+/** Reads the state of the running payment; tells whether anything changed on the screen. */
+CREATE OR MODIFY MICROFLOW Storefront."Payment_Refresh" ($View: Storefront."PaymentView") FOLDER 'Payment'
+BEGIN
+  DECLARE $Before String = $View/State + toString($View/LogCount);
+  CALL MICROFLOW Storefront."Payment_Fill" (View = $View);
+  @caption 'Changed?'
+  IF $View/State + toString($View/LogCount) != $Before THEN
+    CHANGE $View REFRESH;
+  END IF;
+END;
+
+CREATE OR MODIFY MICROFLOW Storefront."Payment_ListLog" ($View: Storefront."PaymentView") RETURNS LIST OF Storefront."LogRow" AS $Rows FOLDER 'Payment'
+BEGIN
+  $Rows = CALL MICROFLOW Storefront."Log_List" (OrderNumber = $View/OrderNumber, Count = 0);
+  RETURN $Rows;
+END;
+
+/** Retries with the chosen method; when the order moved on meanwhile the sheet just shows where it stands (US-106). */
+CREATE OR MODIFY MICROFLOW Storefront."Payment_Restart" ($View: Storefront."PaymentView") RETURNS String AS $Problem FOLDER 'Payment'
+BEGIN
+  DECLARE $Problem String = '';
+  $Session = CALL MICROFLOW Ordering."Session_Get" ();
+  $Order = CALL MICROFLOW Ordering."Order_GetForSession" (Session = $Session, OrderNumber = $View/OrderNumber);
+  @caption 'Can be paid?'
+  IF $Order != empty and $View/PaymentMethod != empty and ($View/PaymentMethod != Ordering.PaymentMethod.CARD or $View/TestCard != empty) THEN
+    $IsStarted = CALL MICROFLOW Ordering."Payment_Retry" (OrderNumber = $Order/OrderNumber, PaymentMethod = $View/PaymentMethod, TestCard = $View/TestCard);
+    SET $Problem = if $IsStarted then '' else 'A payment for this order is already being processed.';
+  END IF;
+  CALL MICROFLOW Storefront."Payment_Fill" (View = $View);
+  CHANGE $View REFRESH;
+  RETURN $Problem;
+END;
+
+/** Retries the payment; when another tab was first, this one says so and shows the running payment (US-285). */
+CREATE OR MODIFY NANOFLOW Storefront."Payment_Submit" ($View: Storefront."PaymentView") FOLDER 'Payment'
+BEGIN
+  $Problem = CALL MICROFLOW Storefront."Payment_Restart" (View = $View);
+  IF $Problem != '' THEN
+    CALL JAVASCRIPT ACTION Storefront."Toast_Show" (Message = $Problem, Tone = 'ERROR', ActionLabel = '', ActionEvent = '');
+  END IF;
+END;
+
+/** Why an order in this status cannot be rolled back by the guest; empty when that is not a matter of being too late (US-130). */
+CREATE OR MODIFY MICROFLOW Storefront."Rollback_DescribeRefusal" ($Status: Enumeration(Ordering."OrderStatus")) RETURNS String AS $Text FOLDER 'Tracking'
+BEGIN
+  DECLARE $Place String = if $Status = Ordering.OrderStatus.BAKING or $Status = Ordering.OrderStatus.QA_CHECK then 'in the oven'
+    else if $Status = Ordering.OrderStatus.READY_FOR_DISPATCH or $Status = Ordering.OrderStatus.READY_FOR_PICKUP then 'packed'
+    else if $Status = Ordering.OrderStatus.OUT_FOR_DELIVERY then 'on its way' else '';
+  RETURN if $Place = '' then '' else 'ROLLBACK REJECTED — your order is already ' + $Place + '.';
+END;
+
+/** Cancels an order of this session; the answer says what happened (US-108, US-129). */
+CREATE OR MODIFY MICROFLOW Storefront."Order_CancelOwn" ($OrderNumber: Integer) RETURNS Storefront."Notice" AS $Notice FOLDER 'Tracking'
+BEGIN
+  $Notice = CREATE Storefront."Notice" ("Tone" = 'ERROR', "Message" = 'This order cannot be cancelled.');
+  $Session = CALL MICROFLOW Ordering."Session_Get" ();
+  $Order = CALL MICROFLOW Ordering."Order_GetForSession" (Session = $Session, OrderNumber = $OrderNumber);
+  IF $Order = empty THEN
+    RETURN $Notice;
+  END IF;
+  DECLARE $WasPaid Boolean = $Order/PaymentStatus = Ordering.PaymentStatus.PAID;
+  $Total = CALL MICROFLOW Catalog."Money_Format" (Amount = $Order/Total);
+  $BlockedBy = CALL MICROFLOW Ordering."Order_CancelByGuest" (OrderNumber = $OrderNumber);
+  IF $BlockedBy != empty THEN
+    $Reason = CALL MICROFLOW Storefront."Rollback_DescribeRefusal" (Status = $BlockedBy);
+    CHANGE $Notice ("Message" = if $BlockedBy = Ordering.OrderStatus.CANCELLED then 'Order ' + $Order/OrderLabel + ' is already ROLLED_BACK.' else if $Reason = '' then 'This order cannot be cancelled any more.' else $Reason);
+    RETURN $Notice;
+  END IF;
+  CHANGE $Notice ("Tone" = 'INFO', "IsDone" = true, "Message" = 'Order ' + $Order/OrderLabel + ' cancelled. ' + (if $WasPaid then 'Refund of ' + $Total + ' issued (simulated).' else 'Nothing was charged.'));
+  RETURN $Notice;
+END;
+
+/** Looks for the result every second; a paid order goes on to the confirmation one look later, so that the log can be read. */
+CREATE OR MODIFY NANOFLOW Storefront."Payment_Poll" ($View: Storefront."PaymentView") FOLDER 'Payment'
+BEGIN
+  IF $View/State = 'LEFT' THEN
+    RETURN;
+  ELSIF $View/State = 'DONE' THEN
+    -- A next tick may come before this sheet is gone; it must not open a second confirmation.
+    CHANGE $View ("State" = 'LEFT');
+    SHOW PAGE Storefront.Confirmation (OrderNumber = $View/OrderNumber) WITH NumberOfPagesToClose = 1;
+  ELSE
+    CALL MICROFLOW Storefront."Payment_Refresh" (View = $View);
+    IF $View/State = 'DONE' THEN
+      CALL JAVASCRIPT ACTION Storefront."Event_Send" (Name = 'gp-cart-changed');
+    END IF;
+  END IF;
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Payment_Choose" ($View: Storefront."PaymentView", $PaymentMethod: Enumeration(Ordering."PaymentMethod"), $TestCard: Enumeration(Ordering."TestCard")) FOLDER 'Payment'
+BEGIN
+  CHANGE $View ("PaymentMethod" = $PaymentMethod, "TestCard" = $TestCard) REFRESH;
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Payment_ToggleConfirm" ($View: Storefront."PaymentView") FOLDER 'Payment'
+BEGIN
+  CHANGE $View ("IsConfirming" = not($View/IsConfirming)) REFRESH;
+END;
+
+/** Closes the sheet, but never while a payment is running (US-102). */
+CREATE OR MODIFY NANOFLOW Storefront."Payment_Dismiss" ($View: Storefront."PaymentView") FOLDER 'Payment'
+BEGIN
+  IF $View/IsConfirming THEN
+    CHANGE $View ("IsConfirming" = false) REFRESH;
+  ELSIF $View/State = 'FAILED' or $View/State = 'ROLLED_BACK' or $View/State = 'NONE' THEN
+    CALL JAVASCRIPT ACTION Storefront."Event_Send" (Name = 'gp-refresh');
+    CLOSE PAGE;
+  END IF;
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Payment_Cancel" ($View: Storefront."PaymentView") FOLDER 'Payment'
+BEGIN
+  $Notice = CALL MICROFLOW Storefront."Order_CancelOwn" (OrderNumber = $View/OrderNumber);
+  CALL JAVASCRIPT ACTION Storefront."Toast_Show" (Message = $Notice/Message, Tone = $Notice/Tone, ActionLabel = '', ActionEvent = '');
+  CALL JAVASCRIPT ACTION Storefront."Event_Send" (Name = 'gp-refresh');
+  IF $Notice/IsDone THEN
+    SHOW PAGE Storefront.Cart WITH NumberOfPagesToClose = 1;
+  ELSE
+    CHANGE $View ("IsConfirming" = false) REFRESH;
+  END IF;
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Payment_OpenCart" () FOLDER 'Payment'
+BEGIN
+  SHOW PAGE Storefront.Cart WITH NumberOfPagesToClose = 1;
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Payment_OpenOrder" ($View: Storefront."PaymentView") FOLDER 'Payment'
+BEGIN
+  SHOW PAGE Storefront.Tracking (OrderLabel = $View/OrderLabel) WITH NumberOfPagesToClose = 1;
+END;
+
+/** Confirmation of an order that this session placed (US-110). */
+CREATE OR MODIFY MICROFLOW Storefront."Confirm_Get" ($OrderNumber: Integer) RETURNS Storefront."ConfirmView" AS $View FOLDER 'Payment'
+BEGIN
+  $View = CREATE Storefront."ConfirmView" ("OrderNumber" = $OrderNumber);
+  CALL MICROFLOW Storefront."Confirm_Fill" (View = $View);
+  RETURN $View;
+END;
+
+/** Fills the confirmation window from the order. */
+CREATE OR MODIFY MICROFLOW Storefront."Confirm_Fill" ($View: Storefront."ConfirmView") FOLDER 'Payment'
+BEGIN
+  $Session = CALL MICROFLOW Ordering."Session_Get" ();
+  $Order = CALL MICROFLOW Ordering."Order_GetForSession" (Session = $Session, OrderNumber = $View/OrderNumber);
+  IF $Order = empty THEN
+    RETURN;
+  END IF;
+  $Estimate = CALL MICROFLOW Simulation."Order_Estimate" (Order = $Order);
+  $Kitchen = CALL MICROFLOW Simulation."Kitchen_GetStatus" ();
+  $Total = CALL MICROFLOW Catalog."Money_Format" (Amount = $Order/Total);
+  $Clock = CALL JAVA ACTION Ordering."StoreTime_Format" (Moment = addSeconds([%CurrentDateTime%], $Estimate/RemainingSeconds), Pattern = 'HH:mm');
+  $Eta = CALL MICROFLOW Storefront."Countdown_Format" (Seconds = $Estimate/RemainingSeconds);
+  DECLARE $IsDelivery Boolean = $Order/OrderType = Ordering.OrderType.DELIVERY;
+  CHANGE $View ("OrderLabel" = $Order/OrderLabel, "HashLabel" = '#' + $Order/CommitHash,
+    "QueueText" = if $Estimate/QueuePosition > 0 then toString($Estimate/QueuePosition) else '0', "EtaTitle" = if $IsDelivery then 'ESTIMATED_DELIVERY' else 'READY_FOR_PICKUP',
+    "EtaLabel" = $Eta, "EtaMark" = toString($Estimate/RemainingSeconds) + '|' + formatDateTime([%CurrentDateTime%], 'HHmmssSSS'), "EtaClock" = (if $IsDelivery then 'Delivered at about ' else 'Ready at about ') + $Clock + ' · demo time',
+    "OvenTitle" = if $Order/OvenName = empty then 'Oven assigned when baking starts' else $Order/OvenName,
+    "OvenText" = '● ' + toString($Kitchen/OvensOnline) + '/' + toString($Kitchen/OvenCount) + ' ovens online · thermal load ' + toString($Kitchen/LoadPercent) + '%',
+    "PaymentLabel" = $Order/PaymentLabel, "PaidLabel" = 'PAID // ' + $Total, "TransactionId" = $Order/TransactionId, "Email" = $Order/ContactEmail, "TokenPath" = '/p/t/' + $Order/TrackingToken);
+END;
+
+/** "05:47" for a number of real seconds. */
+CREATE OR MODIFY MICROFLOW Storefront."Countdown_Format" ($Seconds: Integer) RETURNS String AS $Text FOLDER 'Tracking'
+BEGIN
+  DECLARE $Rest Integer = $Seconds mod 60;
+  DECLARE $Minutes Integer = floor(($Seconds - $Rest) div 60);
+  RETURN (if $Minutes < 10 then '0' else '') + toString($Minutes) + ':' + (if $Rest < 10 then '0' else '') + toString($Rest);
+END;
+
+CREATE OR MODIFY MICROFLOW Storefront."Confirm_Refresh" ($View: Storefront."ConfirmView") FOLDER 'Payment'
+BEGIN
+  CALL MICROFLOW Storefront."Confirm_Fill" (View = $View);
+  CHANGE $View REFRESH;
+END;
+
+CREATE OR MODIFY MICROFLOW Storefront."Confirm_ListLog" ($View: Storefront."ConfirmView") RETURNS LIST OF Storefront."LogRow" AS $Rows FOLDER 'Payment'
+BEGIN
+  $Rows = CALL MICROFLOW Storefront."Log_List" (OrderNumber = $View/OrderNumber, Count = 0);
+  RETURN $Rows;
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Confirm_Start" ($View: Storefront."ConfirmView") FOLDER 'Payment'
+BEGIN
+  $Origin = CALL JAVASCRIPT ACTION Storefront."Page_GetOrigin" ();
+  CHANGE $View ("TrackingLink" = $Origin + $View/TokenPath) REFRESH;
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Confirm_Track" ($View: Storefront."ConfirmView") FOLDER 'Payment'
+BEGIN
+  SHOW PAGE Storefront.Tracking (OrderLabel = $View/OrderLabel) WITH NumberOfPagesToClose = 1;
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Text_CopyWithToast" ($Text: String) FOLDER 'Shell'
+BEGIN
+  $IsCopied = CALL JAVASCRIPT ACTION Storefront."Text_Copy" (Text = $Text);
+  CALL JAVASCRIPT ACTION Storefront."Toast_Show" (Message = if $IsCopied then 'Copied to clipboard.' else 'Copying is blocked by this browser. Select the text and copy it yourself.', Tone = if $IsCopied then 'INFO' else 'WARNING', ActionLabel = '', ActionEvent = '');
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Confirm_Receipt" ($View: Storefront."ConfirmView") FOLDER 'Payment'
+BEGIN
+  SHOW PAGE Storefront.Receipt (OrderLabel = $View/OrderLabel) WITH NumberOfPagesToClose = 1;
+END;
+
+-- Access of the visitor: exactly the flows that pages and nanoflows call (maintained by tools/ui2mdl.py).
+GRANT EXECUTE ON MICROFLOW Storefront.Checkout_Get TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Checkout_Refresh TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Checkout_SetType TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Checkout_SetPayment TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Checkout_SetTip TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Checkout_ListRows TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Checkout_Submit TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Checkout_Start TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Checkout_Execute TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Payment_Get TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Payment_Refresh TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Payment_ListLog TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Payment_Restart TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Payment_Submit TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Order_CancelOwn TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Payment_Poll TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Payment_Choose TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Payment_ToggleConfirm TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Payment_Dismiss TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Payment_Cancel TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Payment_OpenCart TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Payment_OpenOrder TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Confirm_Get TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Confirm_Refresh TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Confirm_ListLog TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Confirm_Start TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Confirm_Track TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Text_CopyWithToast TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Confirm_Receipt TO Storefront."Guest";

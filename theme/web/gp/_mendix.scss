@@ -1,0 +1,196 @@
+// Fits the markup Mendix renders to the prototype: wrappers disappear from the layout, native elements keep their browser look.
+html, body, #content, #root { height: auto; min-height: 100%; }
+html { font-size: 16px; overflow-x: hidden; }
+#content > *, .mx-page, .mx-placeholder, .mx-dataview, .mx-dataview-content, .mx-dataview-controls, .mx-listview, .mx-listview > ul, .mx-listview > ul > li, .mx-scrollcontainer,
+.g-ph { display: contents; }
+.mx-listview > ul { list-style: none; margin: 0; padding: 0; }
+.mx-listview-empty, .mx-listview-loadMore, .mx-listview .mx-listview-searchbar { display: none; }
+:where(.mx-text) { font: inherit; color: inherit; line-height: inherit; }
+.g-text { display: block; }
+.g-br { flex-basis: 100%; height: 0; }
+.g-strong, .g-b, .g-em-strong { font-weight: 700; }
+.g-b:not(.g-code .g-b) { color: inherit; }
+.g-code .g-b { font-weight: inherit; }
+.g-code-inline { font-family: monospace; font-size: 13px; font-weight: 400; line-height: 1.5; }
+.g-drawer-head .g-btn { white-space: nowrap; }
+body:has(.g-grid-page) { background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 32px 32px; }
+.g-main-nav a.is-disabled { color: var(--text-disabled); cursor: not-allowed; }
+.g-main-nav a.g-active { color: var(--primary-light); border-bottom-color: var(--primary-light); }
+.is-busy { cursor: progress; }
+button { -webkit-appearance: none; }
+a, button { -webkit-tap-highlight-color: transparent; }
+
+// Icons: the ligature stands in the style sheet, so no translation or screen reader ever meets it.
+.gi-account_balance_wallet::before { content: 'account_balance_wallet'; content: 'account_balance_wallet' / ''; }
+.gi-account_tree::before { content: 'account_tree'; content: 'account_tree' / ''; }
+.gi-add::before { content: 'add'; content: 'add' / ''; }
+.gi-add_box::before { content: 'add_box'; content: 'add_box' / ''; }
+.gi-arrow_back::before { content: 'arrow_back'; content: 'arrow_back' / ''; }
+.gi-arrow_forward::before { content: 'arrow_forward'; content: 'arrow_forward' / ''; }
+.gi-badge::before { content: 'badge'; content: 'badge' / ''; }
+.gi-block::before { content: 'block'; content: 'block' / ''; }
+.gi-bolt::before { content: 'bolt'; content: 'bolt' / ''; }
+.gi-bug_report::before { content: 'bug_report'; content: 'bug_report' / ''; }
+.gi-cancel::before { content: 'cancel'; content: 'cancel' / ''; }
+.gi-check::before { content: 'check'; content: 'check' / ''; }
+.gi-check_circle::before { content: 'check_circle'; content: 'check_circle' / ''; }
+.gi-chevron_left::before { content: 'chevron_left'; content: 'chevron_left' / ''; }
+.gi-chevron_right::before { content: 'chevron_right'; content: 'chevron_right' / ''; }
+.gi-close::before { content: 'close'; content: 'close' / ''; }
+.gi-code::before { content: 'code'; content: 'code' / ''; }
+.gi-content_copy::before { content: 'content_copy'; content: 'content_copy' / ''; }
+.gi-credit_card::before { content: 'credit_card'; content: 'credit_card' / ''; }
+.gi-credit_card_off::before { content: 'credit_card_off'; content: 'credit_card_off' / ''; }
+.gi-data_object::before { content: 'data_object'; content: 'data_object' / ''; }
+.gi-delete::before { content: 'delete'; content: 'delete' / ''; }
+.gi-delete_sweep::before { content: 'delete_sweep'; content: 'delete_sweep' / ''; }
+.gi-description::before { content: 'description'; content: 'description' / ''; }
+.gi-done_all::before { content: 'done_all'; content: 'done_all' / ''; }
+.gi-edit::before { content: 'edit'; content: 'edit' / ''; }
+.gi-egg_alt::before { content: 'egg_alt'; content: 'egg_alt' / ''; }
+.gi-electric_moped::before { content: 'electric_moped'; content: 'electric_moped' / ''; }
+.gi-error::before { content: 'error'; content: 'error' / ''; }
+.gi-expand_less::before { content: 'expand_less'; content: 'expand_less' / ''; }
+.gi-expand_more::before { content: 'expand_more'; content: 'expand_more' / ''; }
+.gi-extension::before { content: 'extension'; content: 'extension' / ''; }
+.gi-fact_check::before { content: 'fact_check'; content: 'fact_check' / ''; }
+.gi-fingerprint::before { content: 'fingerprint'; content: 'fingerprint' / ''; }
+.gi-folder::before { content: 'folder'; content: 'folder' / ''; }
+.gi-folder_open::before { content: 'folder_open'; content: 'folder_open' / ''; }
+.gi-health_and_safety::before { content: 'health_and_safety'; content: 'health_and_safety' / ''; }
+.gi-help::before { content: 'help'; content: 'help' / ''; }
+.gi-home::before { content: 'home'; content: 'home' / ''; }
+.gi-hourglass_top::before { content: 'hourglass_top'; content: 'hourglass_top' / ''; }
+.gi-image::before { content: 'image'; content: 'image' / ''; }
+.gi-info::before { content: 'info'; content: 'info' / ''; }
+.gi-inventory_2::before { content: 'inventory_2'; content: 'inventory_2' / ''; }
+.gi-layers::before { content: 'layers'; content: 'layers' / ''; }
+.gi-link::before { content: 'link'; content: 'link' / ''; }
+.gi-link_off::before { content: 'link_off'; content: 'link_off' / ''; }
+.gi-list::before { content: 'list'; content: 'list' / ''; }
+.gi-local_fire_department::before { content: 'local_fire_department'; content: 'local_fire_department' / ''; }
+.gi-local_pizza::before { content: 'local_pizza'; content: 'local_pizza' / ''; }
+.gi-local_shipping::before { content: 'local_shipping'; content: 'local_shipping' / ''; }
+.gi-location_on::before { content: 'location_on'; content: 'location_on' / ''; }
+.gi-lock::before { content: 'lock'; content: 'lock' / ''; }
+.gi-lock_open::before { content: 'lock_open'; content: 'lock_open' / ''; }
+.gi-monitoring::before { content: 'monitoring'; content: 'monitoring' / ''; }
+.gi-moped::before { content: 'moped'; content: 'moped' / ''; }
+.gi-payments::before { content: 'payments'; content: 'payments' / ''; }
+.gi-phone_iphone::before { content: 'phone_iphone'; content: 'phone_iphone' / ''; }
+.gi-print::before { content: 'print'; content: 'print' / ''; }
+.gi-progress_activity::before { content: 'progress_activity'; content: 'progress_activity' / ''; }
+.gi-receipt_long::before { content: 'receipt_long'; content: 'receipt_long' / ''; }
+.gi-refresh::before { content: 'refresh'; content: 'refresh' / ''; }
+.gi-replay::before { content: 'replay'; content: 'replay' / ''; }
+.gi-report::before { content: 'report'; content: 'report' / ''; }
+.gi-rocket_launch::before { content: 'rocket_launch'; content: 'rocket_launch' / ''; }
+.gi-route::before { content: 'route'; content: 'route' / ''; }
+.gi-schedule::before { content: 'schedule'; content: 'schedule' / ''; }
+.gi-search::before { content: 'search'; content: 'search' / ''; }
+.gi-search_off::before { content: 'search_off'; content: 'search_off' / ''; }
+.gi-sensors::before { content: 'sensors'; content: 'sensors' / ''; }
+.gi-settings_ethernet::before { content: 'settings_ethernet'; content: 'settings_ethernet' / ''; }
+.gi-shopping_cart::before { content: 'shopping_cart'; content: 'shopping_cart' / ''; }
+.gi-storefront::before { content: 'storefront'; content: 'storefront' / ''; }
+.gi-straighten::before { content: 'straighten'; content: 'straighten' / ''; }
+.gi-sync::before { content: 'sync'; content: 'sync' / ''; }
+.gi-tag::before { content: 'tag'; content: 'tag' / ''; }
+.gi-task_alt::before { content: 'task_alt'; content: 'task_alt' / ''; }
+.gi-terminal::before { content: 'terminal'; content: 'terminal' / ''; }
+.gi-timeline::before { content: 'timeline'; content: 'timeline' / ''; }
+.gi-timer::before { content: 'timer'; content: 'timer' / ''; }
+.gi-tune::before { content: 'tune'; content: 'tune' / ''; }
+.gi-undo::before { content: 'undo'; content: 'undo' / ''; }
+.gi-verified::before { content: 'verified'; content: 'verified' / ''; }
+.gi-verified_user::before { content: 'verified_user'; content: 'verified_user' / ''; }
+.gi-volunteer_activism::before { content: 'volunteer_activism'; content: 'volunteer_activism' / ''; }
+.gi-warning::before { content: 'warning'; content: 'warning' / ''; }
+.gi-water_drop::before { content: 'water_drop'; content: 'water_drop' / ''; }
+.gi-wifi_off::before { content: 'wifi_off'; content: 'wifi_off' / ''; }
+.gi-wrong_location::before { content: 'wrong_location'; content: 'wrong_location' / ''; }
+
+
+// Text boxes: the class of the widget is the look of the input itself.
+.mx-textbox, .mx-textarea, .form-group { display: contents; margin: 0; }
+.mx-textbox > .control-label, .mx-textarea > .control-label, .mx-dateinput > .control-label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+.g-cover { position: absolute; inset: 0; width: 100%; background: none; border: 0; cursor: default; }
+.g-input input.form-control, .g-input textarea.form-control { width: 100%; min-height: 44px; background: var(--surface-highest); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 10px 12px; font-size: 14px; outline: none; box-shadow: none; height: auto; }
+.g-input input.form-control:hover { background: var(--surface-bright); }
+.g-input input.form-control:focus, .g-input textarea.form-control:focus { border-color: var(--focus); }
+.g-input.g-prompt input.form-control { padding-left: 28px; }
+.g-field.g-invalid .g-input .form-control { border-color: var(--error); }
+.g-textarea textarea.form-control { min-height: 80px; resize: vertical; }
+.g-grep .form-control { background: transparent; border: 0; outline: none; width: 100%; font-size: 13px; padding: 1px 2px; height: auto; min-height: 0; box-shadow: none; }
+.g-grep .form-control::placeholder { color: var(--text-muted); }
+.g-coupon .form-control { text-transform: uppercase; }
+.g-coupon .form-control::placeholder { text-transform: none; }
+
+// Popups bring their own scrim and dialog; the frame of Mendix only carries them.
+.modal-dialog:has(.g-popup), .mx-window:has(.g-popup) { position: static !important; display: contents; transform: none !important; width: auto; margin: 0; }
+.modal-dialog:has(.g-popup) .modal-content, .modal-dialog:has(.g-popup) .modal-body { display: contents; }
+.modal-dialog:has(.g-popup) .modal-header, .mx-window-header { display: none; }
+.mx-underlay { background: transparent !important; opacity: 0; }
+.g-popup { position: relative; z-index: 400; }
+body:has(.g-popup) { overflow: hidden; }
+
+@media (max-width: 767px) { body:has(.g-has-bottom-nav) { padding-bottom: calc(var(--bottomnav-h) + env(safe-area-inset-bottom)); } }
+
+@media print {
+  .g-demo-banner, .g-app-header, .g-sidebar, .g-app-footer, .g-bottom-nav, .g-no-print, .g-toasts, .g-conn-banner { display: none !important; }
+  html, body, .g-page { background: #fff !important; color: #000 !important; padding: 0; }
+  .g-print-only { display: block; }
+  .g-print-area, .g-print-area * { background: transparent !important; color: #000 !important; border-color: #999 !important; box-shadow: none !important; }
+}
+.g-active-order { display: block; color: inherit; text-decoration: none; }
+.gp-term-line { visibility: hidden; }
+.gp-term-line.g-shown { visibility: visible; }
+.g-conn-banner { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 16px; font-size: 13px; color: var(--warning-text, #FFC46B); background: var(--surface-container); border-bottom: 1px solid var(--warning); position: sticky; top: 0; z-index: 450; }
+.g-conn-banner .g-strong { color: inherit; }
+.g-upper { text-transform: uppercase; }
+
+// Loading state of the menu: skeletons stand in until the first card or message is there (US-034).
+.g-menu-loading { display: none; }
+.g-menu-root:not(:has(.g-menu-wrap)) .g-menu-loading { display: grid; padding: 24px 32px; }
+.g-cards .g-skeleton, .g-menu-loading .g-skeleton { height: 520px; }
+.g-cards:has(.g-pcard, .g-menu-empty) .g-skeleton { display: none; }
+.g-filters { display: flex; gap: 8px; flex-wrap: wrap; }
+.g-filter { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 10px; font-size: 12px; font-weight: 600; background: transparent; color: var(--text-secondary); border: 1px solid var(--border); border-radius: var(--r-sm); cursor: pointer; }
+.g-filter[aria-pressed="true"] { background: var(--primary-subtle); color: var(--primary-light); border-color: var(--primary); }
+@media (max-width: 767px) { .g-filter { min-height: 44px; } }
+
+// Configurator
+.g-linklike { padding: 0; background: none; border: 0; color: var(--link, var(--primary-light)); cursor: pointer; }
+.g-xopt { width: 100%; text-align: left; color: inherit; font: inherit; }
+.g-xopt.is-disabled { opacity: 0.38; cursor: not-allowed; }
+.g-xopt[aria-checked="true"] { border-color: var(--primary); background: var(--primary-subtle); }
+.g-xbox { width: 18px; height: 18px; flex-shrink: 0; margin: 3px 3px 3px 4px; border: 1px solid #858585; border-radius: 3px; background: #3b3b3b; }
+.g-xopt[aria-checked="true"] .g-xbox { border-color: var(--primary); background: var(--primary) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3L13 4.6' fill='none' stroke='%23131313' stroke-width='2.2'/%3E%3C/svg%3E") center / 14px no-repeat; }
+li:last-child > .g-ing { border-bottom: 0; }
+.g-manifest-toggle { display: none; }
+@media (max-width: 767px) {
+  .g-manifest-toggle { display: inline-flex; margin-left: auto; }
+  .g-manifest:not(.g-open) .g-code { display: none; }
+}
+
+// Cart
+.g-cart-scrim { z-index: 290; }
+.g-coupon-form { display: flex; gap: 8px; align-items: flex-start; }
+.g-illus { width: 100%; height: 100%; object-fit: contain; }
+
+// Checkout and payment
+.g-pay-progress .g-i { animation: gp-pay 3s linear both; transition: none; }
+@keyframes gp-pay { from { width: 0; } to { width: 100%; } }
+.g-head-close { margin: -10px -6px -10px 0; padding: 0 8px; min-width: 32px; }
+.g-linkbox { flex: 1; width: 0; min-width: 0; min-height: 44px; padding: 10px 12px; font-size: 14px; line-height: 22px; white-space: nowrap; overflow: hidden; user-select: all; background: var(--surface-highest); border: 1px solid var(--border); border-radius: var(--r-sm); }
+.g-switch-type { min-height: 32px; }
+
+// Tracking and receipt
+.g-map-line { position: absolute; inset: 0; z-index: 1; }
+.g-map-line line { stroke: var(--info); stroke-width: 2; stroke-dasharray: 6 5; opacity: 0.8; }
+.g-map-hint { position: absolute; left: 12px; bottom: 10px; z-index: 2; background: var(--surface-lowest); padding: 4px 8px; }
+.g-map-pin.g-courier { transition: left 1000ms linear, top 1000ms linear; }
+.g-progress.g-route > .g-i { background: var(--info); }
+@media (prefers-reduced-motion: reduce) { .g-map-pin.g-courier, .g-progress > .g-i { transition: none; } }
+.g-table { display: table; } .g-tr { display: table-row; } .g-th, .g-td { display: table-cell; }
+.g-print-logo { height: 40px; width: auto; margin-bottom: 16px; }

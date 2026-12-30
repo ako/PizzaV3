@@ -1,0 +1,110 @@
+mdl 1;
+-- Loading the seed catalog from resources/seed/*.json.
+
+/** Reads a JSON array from the seed folder and creates (without committing) one object per element. Keys are attribute names; "@Module.Association" keys hold {entity, attribute, value} and link to the committed object found that way. */
+CREATE OR MODIFY JAVA ACTION Catalog."SeedFile_Read" FOLDER 'Setup' (
+  /** File name inside resources/seed, without a path. */
+  FileName: String NOT NULL,
+  /** Entity to create. */
+  EntityType: ENTITY <pEntity> NOT NULL
+) RETURNS LIST OF pEntity
+AS $$
+import com.mendix.systemwideinterfaces.core.IMendixObject;
+import com.mendix.systemwideinterfaces.core.IMendixObjectMember;
+import com.mendix.systemwideinterfaces.core.IMendixIdentifier;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import com.mendix.thirdparty.org.json.JSONArray;
+import com.mendix.thirdparty.org.json.JSONObject;
+Path folder = Core.getConfiguration().getResourcesPath().toPath().resolve("seed").normalize();
+Path file = folder.resolve(FileName).normalize();
+if (!file.startsWith(folder)) {
+	throw new IllegalArgumentException("Seed files are read from the seed folder only.");
+}
+JSONArray rows = new JSONArray(Files.readString(file));
+Map<String, IMendixIdentifier> found = new HashMap<>();
+List<IMendixObject> result = new ArrayList<>();
+for (int i = 0; i < rows.length(); i++) {
+	JSONObject row = rows.getJSONObject(i);
+	IMendixObject object = Core.instantiate(getContext(), EntityType);
+	for (String key : JSONObject.getNames(row)) {
+		if (key.startsWith("@")) {
+			object.setValue(getContext(), key.substring(1), resolve(row.getJSONObject(key), found));
+		} else {
+			IMendixObjectMember<?> member = object.getMember(key);
+			member.parseValueFromString(getContext(), toMendixText(member, row.get(key).toString()));
+		}
+	}
+	result.add(object);
+}
+return result;
+$$
+EXTRA CODE $$
+private IMendixIdentifier resolve(JSONObject link, Map<String, IMendixIdentifier> found) {
+	String entity = link.getString("entity");
+	String attribute = link.getString("attribute");
+	String value = link.getString("value");
+	return found.computeIfAbsent(entity + "/" + value, key -> {
+		List<IMendixObject> objects = Core.createXPathQuery("//" + entity + "[" + attribute + "=$value]").setVariable("value", value).execute(getContext());
+		if (objects.isEmpty()) {
+			throw new IllegalStateException("Seed data refers to an unknown " + entity + ".");
+		}
+		return objects.get(0).getId();
+	});
+}
+
+private static String toMendixText(IMendixObjectMember<?> member, String text) {
+	boolean isDate = member instanceof com.mendix.core.objectmanagement.member.MendixDateTime;
+	return isDate ? String.valueOf(java.time.OffsetDateTime.parse(text).toInstant().toEpochMilli()) : text;
+}
+$$;
+
+/** Removes the whole catalog, recipes and options first. */
+CREATE OR MODIFY MICROFLOW Catalog."Seed_Clear" () FOLDER 'Setup'
+BEGIN
+  RETRIEVE $OldRecipe FROM Catalog."RecipeItem";
+  DELETE $OldRecipe;
+  RETRIEVE $OldOptions FROM Catalog."PizzaOption";
+  DELETE $OldOptions;
+  RETRIEVE $OldProducts FROM Catalog."Product";
+  DELETE $OldProducts;
+  RETRIEVE $OldIngredients FROM Catalog."Ingredient";
+  DELETE $OldIngredients;
+  RETRIEVE $OldAllergens FROM Catalog."Allergen";
+  DELETE $OldAllergens;
+  RETRIEVE $OldCoupons FROM Catalog."Coupon";
+  DELETE $OldCoupons;
+  RETRIEVE $OldZones FROM Catalog."DeliveryZone";
+  DELETE $OldZones;
+END;
+
+/** Creates the catalog from the seed files. The order matters: a file may refer to objects of an earlier one. */
+CREATE OR MODIFY MICROFLOW Catalog."Seed_Import" () FOLDER 'Setup'
+BEGIN
+  $Allergens = CALL JAVA ACTION Catalog."SeedFile_Read" (FileName = 'allergens.json', EntityType = Catalog."Allergen");
+  COMMIT $Allergens;
+  $Ingredients = CALL JAVA ACTION Catalog."SeedFile_Read" (FileName = 'ingredients.json', EntityType = Catalog."Ingredient");
+  COMMIT $Ingredients;
+  $Options = CALL JAVA ACTION Catalog."SeedFile_Read" (FileName = 'options.json', EntityType = Catalog."PizzaOption");
+  COMMIT $Options;
+  $Products = CALL JAVA ACTION Catalog."SeedFile_Read" (FileName = 'products.json', EntityType = Catalog."Product");
+  COMMIT $Products;
+  $Recipe = CALL JAVA ACTION Catalog."SeedFile_Read" (FileName = 'recipeitems.json', EntityType = Catalog."RecipeItem");
+  COMMIT $Recipe;
+  $Coupons = CALL JAVA ACTION Catalog."SeedFile_Read" (FileName = 'coupons.json', EntityType = Catalog."Coupon");
+  COMMIT $Coupons;
+  $Zones = CALL JAVA ACTION Catalog."SeedFile_Read" (FileName = 'zones.json', EntityType = Catalog."DeliveryZone");
+  COMMIT $Zones;
+END;
+
+/** Replaces the whole catalog by the seed data (BR-DEMO-03a). */
+CREATE OR MODIFY MICROFLOW Catalog."Seed_Load" () FOLDER 'Setup'
+BEGIN
+  CALL MICROFLOW Catalog."Seed_Clear" ();
+  CALL MICROFLOW Catalog."Seed_Import" ();
+  CALL MICROFLOW Catalog."Products_RefreshDerived" ();
+END;

@@ -1,0 +1,100 @@
+<ui>
+<!-- Chips of a product: diet, badges, spice level -->
+<snippet name="Product_Badges" doc="Badges of a product card." folder="Menu" params="$Product: Catalog.Product">
+  <view ds="$Product">
+    <span class="chip tag-badge" if="@IsVegan" title="Vegan: no animal products">&lt;Vegan /&gt;</span>
+    <span class="chip tag-badge" if="@IsVegetarian and not(@IsVegan)" title="Vegetarian">&lt;Vegetarian /&gt;</span>
+    <span class="chip" if="@IsClassic">&lt;Classic /&gt;</span>
+    <span class="chip tag-badge" if="@IsBestSeller">&lt;BestSeller /&gt;</span>
+    <span class="chip tag-new" if="@IsNewRelease">&lt;NewRelease /&gt;</span>
+    <span class="chip tag-chef" if="@IsChefPick">&lt;ChefPick /&gt;</span>
+    <span class="chip tag-spice upper" if="@Spice != Catalog.SpiceLevel.NONE" title="Spice level: {Spice}"><i n="local_fire_department" class="sm"/>HOTFIX_SPICY: {Spice}</span>
+  </view>
+</snippet>
+
+<page name="Home" doc="Home page with kitchen figures, featured products and the most recent order." title="Git Pizza MxDev — Architect Your Perfect Crust" url="home" layout="Storefront.Shop_Layout" folder="Home">
+  <view ds="mf:Home_Get">
+    <behavior load="nf:Home_Load"/>
+    <behavior ms="5000" interval="mf:Home_Refresh(View=$currentObject)" event="gp-refresh" onevent="mf:Home_Refresh(View=$currentObject)"/>
+    <div class="page grid-page">
+      <section class="hero">
+        <div class="glow1"/><div class="glow2"/>
+        <div>
+          <div class="env-chip"><span class="live-dot"/><span class="c-green">PIPELINE_OPEN //</span> Kitchen online</div>
+          <h1 class="t-display">Architect Your <span class="hl">Perfect Crust</span></h1>
+          <p class="t-body-long" style="max-width:620px;margin-top:20px">Git Pizza MxDev is a Neapolitan pizza kitchen built for engineers. Pick a module, inject your toppings and deploy dinner to your door — or pull it fresh from our Mission counter.</p>
+          <div class="term mt-24" style="max-width:560px">
+            <div class="term-bar"><span class="dots"><i/><i/><i/></span><span>zsh — 80x24</span></div>
+            <div class="term-body" aria-hidden="true">
+              <div><span class="c-green">➜</span> <span class="c-primary">~</span> <raw tag="span" class="!gp-typing" data-role="typing"/><span class="cursor"/></div>
+              <div class="c-muted" style="margin-top:6px">
+                <div class="!gp-term-line">{ModulesLine}</div>
+                <div class="!gp-term-line">{SoldOutLine}</div>
+                <div class="!gp-term-line c-green">Git Pizza MxDev — Mission Kitchen is online. Ready for deployment.</div>
+              </div>
+            </div>
+          </div>
+          <div class="cta-row">
+            <a class="btn btn-primary btn-lg" on="page:Menu(Category='pizzas')" href="/p/menu/pizzas" label="Open the menu"><i n="terminal"/>git checkout menu</a>
+            <a class="btn btn-secondary btn-lg" on="mf:Track_Open" href="/p/track" label="Track an order"><i n="receipt_long"/>./track.log</a>
+          </div>
+        </div>
+        <img class="hero-logo" src="/assets/brand/logo-mark.svg" width="240" height="240" alt="Git Pizza MxDev logo"/>
+      </section>
+
+      <section class="pipe-strip" aria-label="How it works">
+        <div><img src="/assets/icons/icon-pizza-module.svg" alt=""/><div><div class="t-label c-primary">1 · import</div><div class="t-small c-secondary">Pick a module and inject your toppings.</div></div></div>
+        <div><img src="/assets/icons/icon-terminal-cli.svg" alt=""/><div><div class="t-label c-primary">2 · deploy</div><div class="t-small c-secondary">Execute the order. Payment is simulated.</div></div></div>
+        <div><img src="/assets/icons/icon-ci-cd-pipeline.svg" alt=""/><div><div class="t-label c-primary">3 · track</div><div class="t-small c-secondary">Watch the pipeline: oven, QA, courier.</div></div></div>
+      </section>
+
+      <section aria-live="polite" aria-label="Your order">
+        <a class="glass panel-pad mt-24 active-order" if="@HasOrder" on="page:Tracking(OrderLabel=$currentObject/OrderLabel)" href="/p/track/{OrderLabel}" label="Track this order: {OrderLabel}, {StatusText}">
+          <div class="between"><div class="row"><i n="sync" class="c-green"/><h2 class="t-h3">Live Build Status: Order {OrderLabel}</h2></div><span class="badge" dyn="@StatusClass" title="{StatusText}">● {StatusLabel}</span></div>
+          <div class="progress mt-16"><raw tag="i" css="width:{ProgressPercent}%"/></div>
+          <raw tag="div" class="between mt-8 t-micro" html="{StagesHtml}"/>
+          <div class="code mt-16" style="font-size:12px"><list ds="mf:Home_ListLog(View=$currentObject)"><div class="log-line"><span class="ts">{TimeLabel}</span><span class="tag" dyn="@CssClass">{Tag}</span><span>{Message}</span></div></list></div>
+          <div class="between mt-16"><span class="t-small c-secondary">{StatusText}{EtaText}</span><span class="btn btn-secondary btn-sm">MONITOR PIPELINE →</span></div>
+        </a>
+      </section>
+
+      <section aria-label="Available Modules">
+        <div class="feat-head">
+          <div><h2 class="t-h2">Available Modules</h2><p class="t-small c-muted" style="margin:6px 0 0">Hand-picked builds from the Mission Kitchen, ready to import.</p></div>
+          <div class="car-nav hide-phone">
+            <div class="car-pos"><raw tag="span" data-pos="range" aria-live="polite"/><raw tag="span" class="pager" data-pager="1" aria-hidden="true"/></div>
+            <raw tag="button" type="button" class="car-btn" data-scroll="-1" aria-label="Previous modules"><i n="chevron_left"/></raw>
+            <raw tag="button" type="button" class="car-btn" data-scroll="1" aria-label="Next modules"><i n="chevron_right"/></raw>
+          </div>
+        </div>
+        <div class="carousel" tabindex="0" role="group" aria-label="Featured modules carousel">
+          <list ds="db:FROM Catalog.Product WHERE [IsFeatured = true() and Status = 'PUBLISHED'] SORT BY SortOrder ASC">
+            <article class="pcard" dyn="if @IsOrderable then '' else 'sold-out'">
+              <div class="pcard-head"><i n="data_object" class="sm c-orange"/><span class="fname">./pizzas/{FileName}</span><span class="t-micro c-green">{VersionTag}</span></div>
+              <div style="position:relative"><span class="chip tag-sold sold-ribbon" if="not(@IsOrderable)" title="Sold out today">404: OUT_OF_STOCK</span><div class="img-frame"><img src="/assets/products/{ImageFile}" alt="{AltText}" loading="lazy"/></div></div>
+              <div class="pcard-body"><div class="pcard-title"><h3 class="t-h3">{Name}</h3><span class="price">{CardPriceLabel}</span></div>
+                <div class="real">{RealName}</div><p class="t-body-long" style="font-size:14px;margin:0">{ShortDescription}</p><div class="row" style="gap:6px"><use s="Product_Badges" Product="$currentObject"/></div></div>
+              <div class="pcard-foot"><button class="btn btn-primary" on="nf:Product_Import(Product=$currentObject)" disabled="not(@IsOrderable)" label="Add {Name}, Medium, to cart">+ import</button>
+                <a class="btn btn-ghost" on="page:Configurator(ModuleKey=$currentObject/ModuleKey)" href="/p/configure/{ModuleKey}" label="Configure {Name}" hint="Configure"><i n="tune" class="md"/></a></div>
+            </article>
+          </list>
+        </div>
+        <div class="car-nav-phone"><raw tag="span" class="pager" data-pager="1" aria-hidden="true"/><raw tag="span" data-pos="single"/></div>
+      </section>
+
+      <section class="kpis" aria-label="Demo kitchen in numbers">
+        <div class="kpi" role="group" aria-label="{CompletedHint}"><div class="h"><i n="rocket_launch"/><span class="lbl">DEPLOYED_TODAY</span><span class="live"><span class="live-dot"/>LIVE</span></div>
+          <div class="v">{CompletedLabel}</div><raw tag="div" class="px" aria-hidden="true" html="{PixelHtml}"/><div class="sub">{PixelScale}</div></div>
+        <div class="kpi" role="group" aria-label="{AverageHint}"><div class="h"><i n="timer"/><span class="lbl">AVG_PIPELINE_TIME</span></div>
+          <div class="v">{AverageLabel}</div><div><div class="pipe" dyn="if @HasAverage then '' else 'off'"><div class="b"/><div class="b"/><div class="b"/><div class="b"/><div class="b"/></div>
+          <div class="pl"><span>QUEUED</span><span>BAKING</span><span>QA</span><span>DISPATCH</span><span>DEPLOYED</span></div></div></div>
+        <div class="kpi" role="group" aria-label="{LoadHint}"><div class="h"><i n="local_fire_department"/><span class="lbl">KITCHEN_LOAD</span><span class="chip tag-spice" style="margin-left:auto" if="@IsHeavy">HEAVY</span></div>
+          <div class="v">{LoadLabel}<small style="white-space:nowrap">· {LoadPercent}%</small></div><raw tag="div" class="units" aria-hidden="true" html="{LoadHtml}"/></div>
+        <div class="kpi" role="group" aria-label="Couriers on duty: {CouriersLabel}"><div class="h"><i n="electric_moped"/><span class="lbl">COURIERS_ON_DUTY</span></div>
+          <div class="v">{CouriersLabel}</div><raw tag="div" class="units green" aria-hidden="true" html="{CouriersHtml}"/></div>
+      </section>
+      <p class="t-micro c-muted mt-8">Demo KPIs are read from the live demo data (simulated orders included).</p>
+    </div>
+  </view>
+</page>
+</ui>

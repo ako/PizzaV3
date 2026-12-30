@@ -1,0 +1,83 @@
+<ui>
+<snippet name="Conf_Option" doc="One choice in the configurator." folder="Configurator" params="$View: Storefront.ConfView, $Choice: Storefront.ConfChoice">
+  <view ds="$Choice">
+    <button class="opt" role="radio" checked="@IsSelected" on="mf:Conf_Choose(View=$View, Choice=$currentObject)" disabled="@IsDisabled" hint="{Hint}"><span class="o-title">{Title}</span><span class="o-sub">{SubText}</span></button>
+  </view>
+</snippet>
+
+<snippet name="Conf_Content" doc="The configurator itself, shared by new builds and edits." folder="Configurator" params="$View: Storefront.ConfView">
+  <view ds="$View">
+    <behavior load="nf:Conf_Load(View=$currentObject)"/>
+    <div class="page conf-page" if="@IsFound">
+      <div class="between"><span class="crumb"><i n="folder_open" class="sm"/>src › modules › <b>configure_module.ts</b></span><button class="t-small linklike" on="nf:Conf_Leave">← back to ./menu.ts</button></div>
+      <div class="notice info mt-16" if="@IsEditing"><i n="edit"/><div>Editing a manifest line. Committing replaces it in your cart.</div></div>
+      <div class="notice error mt-16" if="not(@IsOrderable)"><i n="block"/><div><strong>404: OUT_OF_STOCK.</strong> <span>{ProductName} is sold out today. Choose another module from the menu.</span></div></div>
+      <div class="conf">
+        <div class="conf-left">
+          <div style="position:relative"><div class="img-frame"><img src="/assets/products/{ImageFile}" alt="{AltText}"/></div><span class="live-tag"><span class="live-dot"/>LIVE_RENDER: {ModuleKey}@{VersionTag}</span></div>
+          <div class="term manifest" dyn="if @IsManifestOpen then 'open' else ''"><div class="term-bar"><span class="dots"><i/><i/><i/></span><span>manifest.json</span><span style="margin-left:auto" class="c-green hide-phone">preview</span><button class="btn btn-ghost btn-sm manifest-toggle" expanded="@IsManifestOpen" on="nf:Conf_ToggleManifest(View=$currentObject)" label="Show or hide manifest.json">preview</button></div>
+            <raw tag="pre" class="code" style="border:0;border-radius:0;margin:0" role="group" aria-label="Live summary of this pizza as JSON" html="{ManifestHtml}"/></div>
+        </div>
+        <div>
+          <div class="t-micro c-muted">./pizzas/{ModuleKey}.ts · {ProductCode}</div><h1 class="t-h1 mt-8">{ProductName}</h1><div class="c-secondary t-small">{RealName}</div>
+          <p class="t-body-long" style="margin:12px 0 0">{Description}</p>
+          <div class="row mt-16" style="gap:6px">
+            <span class="chip tag-badge" if="@IsVegan" title="Vegan: no animal products">&lt;Vegan /&gt;</span>
+            <span class="chip tag-badge" if="@IsVegetarian and not(@IsVegan)" title="Vegetarian">&lt;Vegetarian /&gt;</span>
+            <span class="chip" if="@IsClassic">&lt;Classic /&gt;</span><span class="chip tag-badge" if="@IsBestSeller">&lt;BestSeller /&gt;</span><span class="chip tag-new" if="@IsNewRelease">&lt;NewRelease /&gt;</span><span class="chip tag-chef" if="@IsChefPick">&lt;ChefPick /&gt;</span>
+            <span class="chip tag-spice upper" if="@Spice != Catalog.SpiceLevel.NONE" title="Spice level: {Spice}"><i n="local_fire_department" class="sm"/>HOTFIX_SPICY: {Spice}</span>
+          </div>
+          <div class="group"><h2 class="section-label"><i n="straighten"/>scale_factor <span class="c-muted" style="text-transform:none;font-weight:500">// size</span></h2>
+            <div class="seg" role="radiogroup" aria-label="Size">
+              <button class="opt" role="radio" if="@HasSmall" checked="@Size = Catalog.ItemSize.SMALL" on="mf:Conf_SelectSize(View=$currentObject, SizeName='SMALL')" disabled="not(@IsOrderable)"><span class="o-title">SMALL</span><span class="o-sub">{SmallLabel}</span></button>
+              <button class="opt" role="radio" checked="@Size = Catalog.ItemSize.MEDIUM" on="mf:Conf_SelectSize(View=$currentObject, SizeName='MEDIUM')" disabled="not(@IsOrderable)"><span class="o-title">MEDIUM</span><span class="o-sub">{MediumLabel}</span></button>
+              <button class="opt" role="radio" if="@HasLarge" checked="@Size = Catalog.ItemSize.LARGE" on="mf:Conf_SelectSize(View=$currentObject, SizeName='LARGE')" disabled="not(@IsOrderable)"><span class="o-title">LARGE</span><span class="o-sub">{LargeLabel}</span></button>
+            </div>
+            <div class="notice warn mt-8" role="status" if="@NoticeText != empty and @NoticeText != ''"><i n="warning"/><div>{NoticeText}</div></div>
+          </div>
+          <div class="group" role="radiogroup" aria-label="Crust"><div class="group-head"><h2 class="section-label" style="margin:0"><i n="layers"/>core_kernel <span class="c-muted" style="text-transform:none;font-weight:500">// crust</span></h2></div>
+            <div class="notice info" if="@IsCrustFixed"><i n="lock"/><div>Crust is fixed for this module: <strong>Neapolitan Core</strong>. A calzone is folded from our Neapolitan dough.</div></div>
+            <div class="opts" if="not(@IsCrustFixed)"><list ds="mf:Conf_ListOptions(View=$currentObject, Group='CRUST')"><use s="Conf_Option" View="$View" Choice="$currentObject"/></list></div></div>
+          <div class="group" role="radiogroup" aria-label="Sauce"><div class="group-head"><h2 class="section-label" style="margin:0"><i n="water_drop"/>base_layer <span class="c-muted" style="text-transform:none;font-weight:500">// sauce</span></h2></div>
+            <div class="opts"><list ds="mf:Conf_ListOptions(View=$currentObject, Group='SAUCE')"><use s="Conf_Option" View="$View" Choice="$currentObject"/></list></div></div>
+          <div class="group" role="radiogroup" aria-label="Cheese"><div class="group-head"><h2 class="section-label" style="margin:0"><i n="egg_alt"/>cheese_driver <span class="c-muted" style="text-transform:none;font-weight:500">// cheese</span></h2></div>
+            <div class="opts"><list ds="mf:Conf_ListOptions(View=$currentObject, Group='CHEESE')"><use s="Conf_Option" View="$View" Choice="$currentObject"/></list></div></div>
+          <div class="group"><h2 class="section-label"><i n="account_tree"/>default_recipe <span class="c-muted" style="text-transform:none;font-weight:500">// Default ingredients</span></h2>
+            <div class="panel"><list ds="mf:Conf_ListRecipe(View=$currentObject)">
+              <div class="ing" dyn="if @IsRemoved then 'removed' else ''"><i n="link" class="sm c-green" if="not(@IsRemoved)"/><i n="link_off" class="sm c-disabled" if="@IsRemoved"/><span class="nm">{Title}</span><span class="t-micro c-muted">{KindLabel}</span>
+                <span style="margin-left:auto"><span class="chip" if="@IsFixed" title="signature ingredient"><i n="lock" class="sm"/>fixed</span><span class="chip tag-spice" if="@IsSoldOut" title="unavailable today">SOLD_OUT</span>
+                  <button class="btn btn-sm btn-ghost" if="not(@IsFixed) and not(@IsSoldOut) and not(@IsRemoved)" on="mf:Conf_ToggleIngredient(View=$View, Choice=$currentObject)" disabled="@IsDisabled" label="Remove {Title}">unlink</button>
+                  <button class="btn btn-sm btn-secondary" if="not(@IsFixed) and not(@IsSoldOut) and @IsRemoved" on="mf:Conf_ToggleIngredient(View=$View, Choice=$currentObject)" disabled="@IsDisabled" label="Add back {Title}">relink</button></span></div>
+            </list></div></div>
+          <div class="group"><div class="group-head"><h2 class="section-label" style="margin:0"><i n="extension"/>dependencies <span class="c-muted" style="text-transform:none;font-weight:500">// Extra toppings</span></h2><span class="t-small" dyn="if @IsFull then 'c-warn' else 'c-green'" aria-live="polite">{CounterLabel}</span></div>
+            <div class="notice warn" role="status" style="margin-bottom:8px" if="@IsFull"><i n="warning"/><div>Maximum of {MaxExtras} dependencies reached. Remove one to add another.</div></div>
+            <div class="t-micro c-muted" style="margin-bottom:8px">{ExtraPriceLabel}</div>
+            <div class="extras"><list ds="mf:Conf_ListOptions(View=$currentObject, Group='EXTRA')">
+              <button class="xopt" role="checkbox" checked="@IsSelected" on="mf:Conf_Choose(View=$View, Choice=$currentObject)" disabled="@IsDisabled" hint="{Hint}"><span class="xbox"/><span><span class="nm">{Title}</span><br/><span class="vt">{SubText}</span></span><span class="pr">{PriceLabel}</span></button>
+            </list></div></div>
+          <div class="grid-2 group">
+            <div class="panel panel-pad"><h2 class="section-label"><i n="health_and_safety"/>allergens</h2><div class="t-small" aria-live="polite">Allergens: {AllergenText}</div>
+              <div class="row mt-8" style="gap:6px"><span class="chip tag-badge" if="@IsVegetarian">✓ Vegetarian</span><span class="chip" if="not(@IsVegetarian)">✗ Vegetarian</span><span class="chip tag-badge" if="@IsVegan">✓ Vegan</span><span class="chip" if="not(@IsVegan)">✗ Vegan</span></div>
+              <div class="t-micro c-muted mt-8">Recalculated for this configuration. Cross-contact possible, see allergen notice on the menu.</div></div>
+            <div class="panel panel-pad"><h2 class="section-label"><i n="receipt_long"/>unit price</h2>
+              <list ds="mf:Conf_ListPrices(View=$currentObject)"><div class="sum-row"><span class="lbl">{Label}</span><span>{AmountLabel}</span></div></list>
+              <hr class="div" style="margin:8px 0"/><div class="sum-row"><span class="lbl">Unit price</span><span class="price">{UnitPriceLabel}</span></div><div class="sum-row"><span class="lbl">× {Quantity}</span><span>{LineTotalLabel}</span></div><div class="t-micro c-muted">Removing ingredients is free. Prices exclude sales tax.</div></div>
+          </div>
+          <div class="ctabar"><div class="between"><div class="stepper" role="group" aria-label="Quantity"><span class="lbl hide-phone">instances:</span><button on="mf:Conf_ChangeQuantity(View=$currentObject, Step=-1)" label="Decrease quantity" disabled="@Quantity &lt;= 1">−</button><span class="val" aria-live="polite">{Quantity}</span><button on="mf:Conf_ChangeQuantity(View=$currentObject, Step=1)" label="Increase quantity" hint="Maximum 10 per line" disabled="@Quantity >= 10">+</button></div>
+            <div style="text-align:right"><div class="t-micro c-muted">line total</div><div class="t-price-lg c-primary">{LineTotalLabel}</div></div></div>
+            <button class="btn btn-primary btn-lg btn-block mt-16" if="@IsOrderable and not(@IsEditing)" on="nf:Conf_Deploy(View=$currentObject)" label="Add to cart"><i n="rocket_launch"/>Build &amp; Deploy</button>
+            <button class="btn btn-primary btn-lg btn-block mt-16" if="@IsOrderable and @IsEditing" on="nf:Conf_Deploy(View=$currentObject)" label="Update this line in the cart"><i n="rocket_launch"/>Commit to manifest</button>
+            <button class="btn btn-primary btn-lg btn-block mt-16" if="not(@IsOrderable)" disabled="true" label="Sold out today"><i n="rocket_launch"/>SOLD_OUT</button></div>
+        </div>
+      </div>
+    </div>
+  </view>
+</snippet>
+
+<page name="Configurator" doc="Configure a new pizza." title="Configure pizza — Git Pizza MxDev" url="configure/{ModuleKey}" params="$ModuleKey: String" layout="Storefront.Shop_Layout" folder="Configurator">
+  <view ds="mf:Conf_Get(ModuleKey=$ModuleKey, LineNo=0)"><use s="Conf_Content" View="$currentObject"/></view>
+</page>
+<page name="Configurator_Edit" doc="Edit a pizza that is in the cart." title="Edit pizza — Git Pizza MxDev" url="configure/{ModuleKey}/line/{LineNo}" params="$ModuleKey: String, $LineNo: Integer" layout="Storefront.Shop_Layout" folder="Configurator">
+  <view ds="mf:Conf_Get(ModuleKey=$ModuleKey, LineNo=$LineNo)"><use s="Conf_Content" View="$currentObject"/></view>
+</page>
+</ui>

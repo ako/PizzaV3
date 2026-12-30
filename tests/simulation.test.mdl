@@ -1,0 +1,144 @@
+mdl 1;
+-- Unit tests of the simulated kitchen, couriers, traffic and reset (EP-10, EP-13, EP-14).
+
+/**
+ * @test US-194 a step ends only after its time and moves exactly one status on
+ * @expect $early = 'BAKING'
+ * @expect $late = 'QA_CHECK'
+ */
+$checkout = create Ordering."Checkout" ("OrderType" = Ordering.OrderType.PICKUP, "ContactName" = 'Test');
+$totals = create Ordering."Totals" ("Subtotal" = 20, "Total" = 21.73);
+$builds = create list of Catalog."Build";
+$order = call microflow Ordering."Order_Create"(Number = 990194, Checkout = $checkout, Builds = $builds, Totals = $totals, OrderSource = Ordering.OrderSource.GUEST);
+change $order ("OrderStatus" = Ordering.OrderStatus.BAKING, "StatusSince" = addSeconds([%CurrentDateTime%], -60), "OvenCode" = 'OVEN_01') commit;
+call microflow Simulation."Order_Advance"(Order = $order);
+$check1 = call microflow Ordering."Order_Lock"(OrderNumber = 990194);
+declare $early String = getKey($check1/OrderStatus);
+change $check1 ("StatusSince" = addSeconds([%CurrentDateTime%], -91)) commit;
+call microflow Simulation."Order_Advance"(Order = $check1);
+$check2 = call microflow Ordering."Order_Lock"(OrderNumber = 990194);
+declare $late String = getKey($check2/OrderStatus);
+/
+
+/**
+ * @test US-109 an unpaid order is rolled back after ten minutes
+ * @expect $final/OrderStatus = Ordering.OrderStatus.CANCELLED
+ * @expect $final/CancelReason = 'Payment not completed in time'
+ */
+$checkout = create Ordering."Checkout" ("OrderType" = Ordering.OrderType.PICKUP, "ContactName" = 'Test');
+$totals = create Ordering."Totals" ("Subtotal" = 20, "Total" = 21.73);
+$builds = create list of Catalog."Build";
+$order = call microflow Ordering."Order_Create"(Number = 990195, Checkout = $checkout, Builds = $builds, Totals = $totals, OrderSource = Ordering.OrderSource.GUEST);
+change $order ("OrderStatus" = Ordering.OrderStatus.PAYMENT_FAILED, "StatusSince" = addSeconds([%CurrentDateTime%], -601)) commit;
+call microflow Simulation."Order_Advance"(Order = $order);
+$final = call microflow Ordering."Order_Lock"(OrderNumber = 990195);
+/
+
+/**
+ * @test US-125 the estimate adds up the remaining steps
+ * @expect $delivery/RemainingSeconds = 231
+ * @expect $delivery/ProgressPercent = 0
+ * @expect $half/ProgressPercent = 50
+ * @expect $half/ReadySeconds = 75
+ * @expect $duration = '01:30'
+ */
+$queued = create Ordering."CustomerOrder" ("OrderNumber" = 990122, "TrackingToken" = 'x', "OrderStatus" = Ordering.OrderStatus.BAKING, "StatusSince" = [%CurrentDateTime%], "DistanceMiles" = 0.4);
+$delivery = call microflow Simulation."Order_Estimate"(Order = $queued);
+change $queued ("StatusSince" = addSeconds([%CurrentDateTime%], -45));
+$half = call microflow Simulation."Order_Estimate"(Order = $queued);
+$duration = call microflow Simulation."Duration_Format"(Seconds = 90);
+/
+
+/**
+ * @test US-247 the courier that waited longest gets the order that is ready longest
+ * @expect $sent/OrderNumber = 990247
+ * @expect $sent/CourierStatus = Simulation.CourierStatus.TO_STORE
+ * @expect $assigned/CourierCode = 'CU-77'
+ */
+$checkout = create Ordering."Checkout" ("OrderType" = Ordering.OrderType.DELIVERY, "ContactName" = 'Test', "DistanceMiles" = 1);
+$totals = create Ordering."Totals" ("Subtotal" = 20, "Total" = 21.73);
+$builds = create list of Catalog."Build";
+$order = call microflow Ordering."Order_Create"(Number = 990247, Checkout = $checkout, Builds = $builds, Totals = $totals, OrderSource = Ordering.OrderSource.GUEST);
+change $order ("OrderStatus" = Ordering.OrderStatus.READY_FOR_DISPATCH, "ReadyAt" = addDays([%CurrentDateTime%], -9)) commit;
+$courier = create Simulation."Courier" ("Code" = 'CU-77', "Handle" = 'Test', "StatusSince" = addDays([%CurrentDateTime%], -9)) commit;
+call microflow Simulation."Courier_Dispatch"();
+retrieve $sent from Simulation."Courier" where Code = 'CU-77' first;
+retrieve $assigned from Ordering."CustomerOrder" where OrderNumber = 990247 first;
+/
+
+/**
+ * @test US-265 a spawned order respects the menu and the delivery minimum
+ * @expect $spawned/OrderStatus = Ordering.OrderStatus.PAYMENT_PENDING
+ * @expect $isLargeEnough = true
+ * @expect $hasLines = true
+ */
+retrieve $state from Simulation."SimState" first;
+change $state ("NextSpawnAt" = addDays([%CurrentDateTime%], -1)) commit;
+retrieve $open from Ordering."CustomerOrder" where OrderSource = 'SIMULATOR' and IsOpen = true;
+loop $o in $open begin
+  change $o ("IsOpen" = false);
+end loop;
+commit $open;
+call microflow Simulation."Traffic_Spawn"();
+retrieve $spawned from Ordering."CustomerOrder" where OrderSource = 'SIMULATOR' and IsOpen = true first;
+declare $isLargeEnough Boolean = $spawned/Subtotal >= 15;
+retrieve $spawnedLines from Ordering."OrderLine" where Ordering.OrderLine_CustomerOrder = $spawned;
+$spawnedCount = count $spawnedLines;
+declare $hasLines Boolean = $spawnedCount >= 1;
+/
+
+/**
+ * @test US-265 no more than eight open simulated orders
+ * @expect $before = $after
+ */
+retrieve $state from Simulation."SimState" first;
+change $state ("NextSpawnAt" = addDays([%CurrentDateTime%], -1)) commit;
+retrieve $done from Ordering."CustomerOrder" where OrderSource = 'SIMULATOR' limit 9;
+loop $d in $done begin
+  change $d ("IsOpen" = true);
+end loop;
+commit $done;
+retrieve $all1 from Ordering."CustomerOrder";
+$before = count $all1;
+call microflow Simulation."Traffic_Spawn"();
+retrieve $all2 from Ordering."CustomerOrder";
+$after = count $all2;
+/
+
+/**
+ * @test US-270 US-023 a reset restores the seed: 46 orders, next number MX-1047 and the expected key figures
+ * @expect $orderCount = 46
+ * @expect $next = 1047
+ * @expect $status/CompletedToday = 7
+ * @expect $status/AverageSeconds = 307
+ * @expect $status/BusySlots = 3
+ * @expect $status/LoadPercent = 50
+ * @expect $status/CouriersOnDuty = 4
+ * @expect $sessionCount = 0
+ */
+call microflow Simulation."Demo_Reset"(Trigger = 'unit-test');
+retrieve $orders from Ordering."CustomerOrder";
+$orderCount = count $orders;
+$status = call microflow Simulation."Kitchen_GetStatus"();
+$next = call microflow Ordering."OrderNumber_Next"();
+retrieve $sessions from Ordering."GuestSession";
+$sessionCount = count $sessions;
+/
+
+/**
+ * @test US-273 housekeeping removes old simulated orders and keeps guest orders
+ * @expect $oldSimulated = 0
+ * @expect $guestKept = true
+ */
+retrieve $state from Simulation."SimState" first;
+change $state ("NextHousekeepingAt" = addDays([%CurrentDateTime%], -1)) commit;
+retrieve $guests1 from Ordering."CustomerOrder" where OrderSource = 'GUEST';
+$g1 = count $guests1;
+call microflow Simulation."Demo_Housekeeping"();
+declare $limit DateTime = addHours([%CurrentDateTime%], -24);
+retrieve $old from Ordering."CustomerOrder" where OrderSource = 'SIMULATOR' and IsOpen = false and StatusSince < $limit;
+$oldSimulated = count $old;
+retrieve $guests2 from Ordering."CustomerOrder" where OrderSource = 'GUEST';
+$g2 = count $guests2;
+declare $guestKept Boolean = $g1 = $g2;
+/

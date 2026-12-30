@@ -1,0 +1,439 @@
+mdl 1;
+-- Tracking, lookup and receipt (SCR-09, SCR-10, SCR-13).
+/** ./track.log: the order this session dealt with last, or the lookup (US-135). */
+CREATE OR MODIFY MICROFLOW Storefront."Track_Open" () FOLDER 'Tracking'
+BEGIN
+  $Session = CALL MICROFLOW Ordering."Session_Get" ();
+  $Order = CALL MICROFLOW Ordering."Order_GetLatest" (Session = $Session, OnlyPlaced = false);
+  IF $Order = empty THEN
+    SHOW PAGE Storefront.Track_Lookup ();
+  ELSE
+    SHOW PAGE Storefront.Tracking (OrderLabel = $Order/OrderLabel);
+  END IF;
+END;
+
+/** The order behind an address like track/MX-1060, if this session may see it. */
+CREATE OR MODIFY MICROFLOW Storefront."Order_FindByLabel" ($OrderLabel: String) RETURNS Ordering."CustomerOrder" AS $Order FOLDER 'Tracking'
+BEGIN
+  DECLARE $Digits String = replaceFirst(toUpperCase(trim($OrderLabel)), '^MX-', '');
+  IF not(isMatch($Digits, '[0-9]{1,9}')) THEN
+    RETURN empty;
+  END IF;
+  $Session = CALL MICROFLOW Ordering."Session_Get" ();
+  $Order = CALL MICROFLOW Ordering."Order_GetForSession" (Session = $Session, OrderNumber = parseInteger($Digits));
+  RETURN $Order;
+END;
+
+CREATE OR MODIFY MICROFLOW Storefront."Track_Get" ($OrderLabel: String) RETURNS Storefront."TrackView" AS $View FOLDER 'Tracking'
+BEGIN
+  $View = CREATE Storefront."TrackView" ("OrderLabel" = $OrderLabel);
+  CALL MICROFLOW Storefront."Track_Fill" (View = $View);
+  RETURN $View;
+END;
+
+CREATE OR MODIFY MICROFLOW Storefront."Track_Refresh" ($View: Storefront."TrackView") FOLDER 'Tracking'
+BEGIN
+  CALL MICROFLOW Storefront."Track_Fill" (View = $View);
+  CHANGE $View REFRESH;
+END;
+
+/** Current state of the order; an order that disappeared with a demo reset turns the page into the invalid-link state (US-134). */
+CREATE OR MODIFY MICROFLOW Storefront."Track_Fill" ($View: Storefront."TrackView") FOLDER 'Tracking'
+BEGIN
+  $Order = CALL MICROFLOW Storefront."Order_FindByLabel" (OrderLabel = $View/OrderLabel);
+  IF $Order = empty THEN
+    CHANGE $View ("IsGone" = $View/IsFound or $View/IsGone, "IsFound" = false);
+    RETURN;
+  END IF;
+  $Status = CALL MICROFLOW Storefront."Status_Describe" (Status = $Order/OrderStatus);
+  $Placed = CALL JAVA ACTION Ordering."StoreTime_Format" (Moment = $Order/PlacedAt, Pattern = 'yyyy-MM-dd HH:mm');
+  CHANGE $View ("IsFound" = true, "OrderNumber" = $Order/OrderNumber, "OrderLabel" = $Order/OrderLabel, "HashLabel" = '#' + $Order/CommitHash, "IsDelivery" = $Order/OrderType = Ordering.OrderType.DELIVERY,
+    "HeadText" = '| PLACED: ' + $Placed + ' | ' + getKey($Order/OrderType), "IsFinal" = not($Order/IsOpen), "StatusLabel" = $Status/DevLabel, "StatusText" = $Status/PlainLabel, "StatusClass" = $Status/CssClass);
+  $Estimate = CALL MICROFLOW Simulation."Order_Estimate" (Order = $Order);
+  CALL MICROFLOW Storefront."Track_FillStages" (View = $View, Order = $Order);
+  CALL MICROFLOW Storefront."Track_FillBanner" (View = $View, Order = $Order);
+  CALL MICROFLOW Storefront."Track_FillDetail" (View = $View, Order = $Order, Estimate = $Estimate);
+  CALL MICROFLOW Storefront."Track_FillEta" (View = $View, Order = $Order, Estimate = $Estimate);
+  CALL MICROFLOW Storefront."Track_FillMap" (View = $View, Order = $Order, Estimate = $Estimate);
+END;
+
+/** The five stages: which are done, which is current and when each was reached (US-122, US-131). */
+CREATE OR MODIFY MICROFLOW Storefront."Track_FillStages" ($View: Storefront."TrackView", $Order: Ordering."CustomerOrder") FOLDER 'Tracking'
+BEGIN
+  DECLARE $IsCancelled Boolean = $Order/OrderStatus = Ordering.OrderStatus.CANCELLED;
+  DECLARE $Status Enumeration(Ordering."OrderStatus") = if $IsCancelled then $Order/LastStage else $Order/OrderStatus;
+  $Stage = CALL MICROFLOW Storefront."Stage_GetNumber" (Status = $Status);
+  DECLARE $IsDone Boolean = $Stage = 5 and not($IsCancelled);
+  DECLARE $Current String = if $IsCancelled then 'g-current g-failed' else 'g-current';
+  $Time1 = CALL MICROFLOW Storefront."Time_Format" (Moment = $Order/QueuedAt);
+  $Time2 = CALL MICROFLOW Storefront."Time_Format" (Moment = $Order/BakingAt);
+  $Time3 = CALL MICROFLOW Storefront."Time_Format" (Moment = $Order/PulledAt);
+  $Time4 = CALL MICROFLOW Storefront."Time_Format" (Moment = $Order/ReadyAt);
+  $Time5 = CALL MICROFLOW Storefront."Time_Format" (Moment = $Order/CompletedAt);
+  CHANGE $View ("FillStyle" = 'width:' + toString(max(0, $Stage - 1) * 20) + '%',
+    "Class1" = if $IsDone or $Stage > 1 then 'g-done' else if $Stage = 1 then $Current else '', "Class2" = if $IsDone or $Stage > 2 then 'g-done' else if $Stage = 2 then $Current else '',
+    "Class3" = if $IsDone or $Stage > 3 then 'g-done' else if $Stage = 3 then $Current else '', "Class4" = if $IsDone or $Stage > 4 then 'g-done' else if $Stage = 4 then $Current else '',
+    "Class5" = if $IsDone then 'g-done' else '', "Time1" = $Time1, "Time2" = $Time2, "Time3" = $Time3, "Time4" = $Time4, "Time5" = $Time5,
+    "Label4" = if $View/IsDelivery then '4. DISPATCH' else '4. READY_TO_PULL', "Label5" = if $View/IsDelivery then '5. DEPLOYED' else '5. PULLED',
+    "Sub4" = if not($View/IsDelivery) then 'Ready for pickup' else if $Order/HandedOverAt = empty then 'Waiting for courier' else 'Courier on the way', "Sub5" = if $View/IsDelivery then 'Delivered' else 'Picked up');
+END;
+
+/** "18:49" in the time of the store, or an empty text. */
+CREATE OR MODIFY MICROFLOW Storefront."Time_Format" ($Moment: DateTime) RETURNS String AS $Text FOLDER 'Tracking'
+BEGIN
+  IF $Moment = empty THEN
+    RETURN '';
+  END IF;
+  $Text = CALL JAVA ACTION Ordering."StoreTime_Format" (Moment = $Moment, Pattern = 'HH:mm');
+  RETURN $Text;
+END;
+
+/** Who cancelled an order, in the words for the customer, with the refund if there was one (US-131, US-111). */
+CREATE OR MODIFY MICROFLOW Storefront."Cancellation_Describe" ($Order: Ordering."CustomerOrder") RETURNS String AS $Text FOLDER 'Tracking'
+BEGIN
+  $Total = CALL MICROFLOW Catalog."Money_Format" (Amount = $Order/Total);
+  RETURN (if $Order/CancelledBy = Ordering.ActorType.GUEST then 'You cancelled it.' else if $Order/CancelledBy = Ordering.ActorType.STORE then 'The store cancelled it. Reason: ' + $Order/CancelReason else 'Payment was not completed.')
+    + (if $Order/PaymentStatus = Ordering.PaymentStatus.REFUNDED then ' Refund of ' + $Total + ' issued to ' + $Order/PaymentLabel + ' (simulated).' else '');
+END;
+
+/** Message above the pipeline (US-113, US-131, US-137). */
+CREATE OR MODIFY MICROFLOW Storefront."Track_FillBanner" ($View: Storefront."TrackView", $Order: Ordering."CustomerOrder") FOLDER 'Tracking'
+BEGIN
+  DECLARE $Status Enumeration(Ordering."OrderStatus") = $Order/OrderStatus;
+  DECLARE $Done String = ' at ' + $View/Time5 + '. Enjoy your build!';
+  CHANGE $View ("Banner" = '', "BannerTitle" = '', "BannerText" = '');
+  @caption 'Payment pending?'
+  IF $Status = Ordering.OrderStatus.PAYMENT_PENDING THEN
+    CHANGE $View ("Banner" = 'WAIT', "BannerTitle" = 'STAGED // Processing payment…', "BannerText" = 'The pipeline starts as soon as the simulated payment is confirmed.');
+  ELSIF $Status = Ordering.OrderStatus.PAYMENT_FAILED THEN
+    RETRIEVE $Attempt FROM Ordering."PaymentAttempt" WHERE Ordering.PaymentAttempt_CustomerOrder = $Order and AttemptStatus = 'FAILED' SORT BY AttemptNo DESC FIRST;
+    CHANGE $View ("Banner" = 'FAILED', "BannerTitle" = 'PAYMENT_FAILED //', "BannerText" = (if $Attempt = empty then '' else getCaption($Attempt/FailureCode) + '. ') + 'Retry the payment or cancel the order.');
+  ELSIF $Status = Ordering.OrderStatus.CANCELLED THEN
+    $Cancellation = CALL MICROFLOW Storefront."Cancellation_Describe" (Order = $Order);
+    CHANGE $View ("Banner" = 'ROLLED', "BannerTitle" = 'ROLLED_BACK // This order was rolled back.', "BannerText" = $Cancellation);
+  ELSIF $Status = Ordering.OrderStatus.DELIVERED or $Status = Ordering.OrderStatus.PICKED_UP THEN
+    CHANGE $View ("Banner" = 'DONE', "BannerTitle" = if $View/IsDelivery then 'DEPLOYED //' else 'PULLED //', "BannerText" = (if $View/IsDelivery then 'Delivered' else 'Picked up') + $Done);
+  END IF;
+END;
+
+/** What happens in the current stage, and whether the guest can still roll back (US-127, US-129, US-130). */
+CREATE OR MODIFY MICROFLOW Storefront."Track_FillDetail" ($View: Storefront."TrackView", $Order: Ordering."CustomerOrder", $Estimate: Simulation."Estimate") FOLDER 'Tracking'
+BEGIN
+  DECLARE $Status Enumeration(Ordering."OrderStatus") = $Order/OrderStatus;
+  DECLARE $Percent Integer = $Estimate/ProgressPercent;
+  $StepTime = CALL MICROFLOW Storefront."Countdown_Format" (Seconds = $Estimate/StepRemainingSeconds);
+  $Total = CALL MICROFLOW Catalog."Money_Format" (Amount = $Order/Total);
+  $Refusal = CALL MICROFLOW Storefront."Rollback_DescribeRefusal" (Status = $Status);
+  DECLARE $Text String = if $Status = Ordering.OrderStatus.QUEUED then 'Waiting for a free oven slot · position ' + toString($Estimate/QueuePosition) + ' in the queue'
+    else if $Status = Ordering.OrderStatus.BAKING then (if $Percent >= 100 then 'Coming out of the oven' else 'Baking in ' + $Order/OvenName + ' · ' + toString($Percent) + '%')
+    else if $Status = Ordering.OrderStatus.QA_CHECK then 'Slicing, adding dips and sealing the box…'
+    else if $Status = Ordering.OrderStatus.READY_FOR_DISPATCH then 'Packed on the dispatch shelf. ' + (if $Order/CourierHandle = empty then 'Waiting for courier.' else $Order/CourierHandle + ' is arriving at the kitchen (' + $StepTime + ').')
+    else if $Status = Ordering.OrderStatus.OUT_FOR_DELIVERY then $Order/CourierHandle + ' is on the way'
+    else if $Status = Ordering.OrderStatus.READY_FOR_PICKUP then 'Ready at the counter: 2140 Folsom Street. Show your commit hash #' + $Order/CommitHash + ' at the counter.'
+    else if $Status = Ordering.OrderStatus.DELIVERED then 'Delivered. Enjoy your build!' else if $Status = Ordering.OrderStatus.PICKED_UP then 'Picked up. Enjoy your build!' else '';
+  CHANGE $View ("DetailText" = $Text, "DetailClass" = if $Status = Ordering.OrderStatus.READY_FOR_PICKUP then 'g-c-info' else if $Status = Ordering.OrderStatus.DELIVERED or $Status = Ordering.OrderStatus.PICKED_UP then 'g-c-green' else '', "ProgressLabel" = toString($Percent) + '%', "ProgressStyle" = 'width:' + toString($Percent) + '%',
+    "ProgressKind" = if $Status = Ordering.OrderStatus.BAKING then 'BAKE' else if $Status = Ordering.OrderStatus.OUT_FOR_DELIVERY then 'ROUTE' else '',
+    "CanRollback" = $Status = Ordering.OrderStatus.QUEUED, "RefusalText" = $Refusal,
+    "ConfirmText" = if $Order/PaymentStatus = Ordering.PaymentStatus.PAID then 'Order ' + $Order/OrderLabel + ' has not gone into the oven yet. ' + $Total + ' will be refunded to ' + $Order/PaymentLabel + ' (simulated).' else 'Nothing has been charged.');
+END;
+
+/** Countdown and clock time (US-125, US-132). */
+CREATE OR MODIFY MICROFLOW Storefront."Track_FillEta" ($View: Storefront."TrackView", $Order: Ordering."CustomerOrder", $Estimate: Simulation."Estimate") FOLDER 'Tracking'
+BEGIN
+  DECLARE $Status Enumeration(Ordering."OrderStatus") = $Order/OrderStatus;
+  DECLARE $IsReady Boolean = $Status = Ordering.OrderStatus.READY_FOR_PICKUP;
+  DECLARE $Seconds Integer = if $View/IsDelivery then $Estimate/RemainingSeconds else $Estimate/ReadySeconds;
+  DECLARE $HasEta Boolean = $Order/IsOpen and $Order/PaidAt != empty and not($IsReady);
+  $Countdown = CALL MICROFLOW Storefront."Countdown_Format" (Seconds = $Seconds);
+  $Clock = CALL MICROFLOW Storefront."Time_Format" (Moment = addSeconds([%CurrentDateTime%], $Seconds));
+  CHANGE $View ("HasEta" = $HasEta, "EtaLabel" = if $HasEta then $Countdown else if $Status = Ordering.OrderStatus.DELIVERED then 'DEPLOYED' else '--:--',
+    "EtaMark" = toString($Seconds) + '|' + formatDateTime([%CurrentDateTime%], 'HHmmssSSS'), "EtaClock" = '~' + $Clock,
+    "ReadyTitle" = if $IsReady then 'READY_NOW' else if $Status = Ordering.OrderStatus.PICKED_UP then 'PULLED' else 'READY_AT',
+    "ReadyText" = if $IsReady then 'at the counter' else if $Status = Ordering.OrderStatus.PICKED_UP then 'done' else '--:--');
+END;
+
+/** Markers of the simulated map; the courier appears once the order is handed over (US-126, BR-TRK-09). */
+CREATE OR MODIFY MICROFLOW Storefront."Track_FillMap" ($View: Storefront."TrackView", $Order: Ordering."CustomerOrder", $Estimate: Simulation."Estimate") FOLDER 'Tracking'
+BEGIN
+  DECLARE $Status Enumeration(Ordering."OrderStatus") = $Order/OrderStatus;
+  DECLARE $IsDelivered Boolean = $Status = Ordering.OrderStatus.DELIVERED;
+  DECLARE $IsMoving Boolean = $Status = Ordering.OrderStatus.OUT_FOR_DELIVERY;
+  DECLARE $Share Decimal = if $IsDelivered then 1 else if $IsMoving then $Estimate/ProgressPercent div 100 else 0;
+  DECLARE $Vehicle String = if $Order/CourierVehicle = empty then '' else ' · ' + toUpperCase($Order/CourierVehicle);
+  CHANGE $View ("MapState" = if $IsMoving or $Status = Ordering.OrderStatus.READY_FOR_DISPATCH then 'LIVE' else if $IsDelivered then 'ARRIVED' else 'STANDBY',
+    "IsCourierOnMap" = $IsMoving or $IsDelivered, "CourierStyle" = 'left:' + toString(28 + 50 * $Share) + '%;top:' + toString(66 - 40 * $Share) + '%', "PinLabel" = $Order/AddressLine1,
+    "MapHint" = if $Order/IsOpen and not($IsMoving) then 'The live map starts when the courier picks up your order.' else '',
+    "DistanceLabel" = formatDecimal($Order/DistanceMiles * (1 - $Share), '0.0') + ' mi',
+    "HasCourier" = $Order/CourierHandle != empty, "CourierHandle" = $Order/CourierHandle, "CourierText" = $Order/CourierName + $Vehicle + (if $Order/CourierPlate = empty then '' else ' · ' + $Order/CourierPlate),
+    "CourierStatus" = if $IsDelivered then 'Delivered' else if $IsMoving then 'On the way to you' else if $Status = Ordering.OrderStatus.READY_FOR_DISPATCH then 'On the way to the store' else '');
+END;
+
+CREATE OR MODIFY MICROFLOW Storefront."Track_ListLog" ($View: Storefront."TrackView") RETURNS LIST OF Storefront."LogRow" AS $Rows FOLDER 'Tracking'
+BEGIN
+  $Rows = CALL MICROFLOW Storefront."Log_List" (OrderNumber = $View/OrderNumber, Count = 0);
+  RETURN $Rows;
+END;
+
+/** Looks every three seconds; an order this session may not see shows the 404 page, so that nobody learns that it exists (US-121). */
+CREATE OR MODIFY NANOFLOW Storefront."Track_Start" ($View: Storefront."TrackView") FOLDER 'Tracking'
+BEGIN
+  IF not($View/IsFound) THEN
+    SHOW PAGE Storefront.NotFound;
+  END IF;
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Track_Poll" ($View: Storefront."TrackView") FOLDER 'Tracking'
+BEGIN
+  IF $View/IsFound and not($View/IsFinal) THEN
+    CALL MICROFLOW Storefront."Track_Refresh" (View = $View);
+    IF $View/IsFinal THEN
+      CALL JAVASCRIPT ACTION Storefront."Event_Send" (Name = 'gp-cart-changed');
+    END IF;
+  END IF;
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Track_ToggleConfirm" ($View: Storefront."TrackView") FOLDER 'Tracking'
+BEGIN
+  CHANGE $View ("IsConfirming" = not($View/IsConfirming)) REFRESH;
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Track_Dismiss" ($View: Storefront."TrackView") FOLDER 'Tracking'
+BEGIN
+  IF $View/IsConfirming THEN
+    CHANGE $View ("IsConfirming" = false) REFRESH;
+  END IF;
+END;
+
+/** Rolls the order back after the question; the server decides, whatever the page showed (US-129, US-285). */
+CREATE OR MODIFY NANOFLOW Storefront."Track_Rollback" ($View: Storefront."TrackView") FOLDER 'Tracking'
+BEGIN
+  $Notice = CALL MICROFLOW Storefront."Order_CancelOwn" (OrderNumber = $View/OrderNumber);
+  CHANGE $View ("IsConfirming" = false);
+  CALL MICROFLOW Storefront."Track_Refresh" (View = $View);
+  CALL JAVASCRIPT ACTION Storefront."Toast_Show" (Message = $Notice/Message, Tone = $Notice/Tone, ActionLabel = '', ActionEvent = '');
+  CALL JAVASCRIPT ACTION Storefront."Event_Send" (Name = 'gp-cart-changed');
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Track_RetryPayment" ($View: Storefront."TrackView") FOLDER 'Tracking'
+BEGIN
+  SHOW PAGE Storefront.Payment (OrderNumber = $View/OrderNumber);
+END;
+
+/** The receipt of an order, as it was when it was placed (US-166). */
+CREATE OR MODIFY MICROFLOW Storefront."Receipt_Get" ($OrderLabel: String) RETURNS Storefront."ReceiptView" AS $View FOLDER 'Receipt'
+BEGIN
+  $View = CREATE Storefront."ReceiptView" ("OrderLabel" = $OrderLabel);
+  $Order = CALL MICROFLOW Storefront."Order_FindByLabel" (OrderLabel = $OrderLabel);
+  IF $Order = empty THEN
+    RETURN $View;
+  END IF;
+  $Status = CALL MICROFLOW Storefront."Status_Describe" (Status = $Order/OrderStatus);
+  $Placed = CALL JAVA ACTION Ordering."StoreTime_Format" (Moment = $Order/PlacedAt, Pattern = 'yyyy-MM-dd HH:mm');
+  CHANGE $View ("IsFound" = true, "OrderNumber" = $Order/OrderNumber, "OrderLabel" = $Order/OrderLabel, "CommitHash" = $Order/CommitHash, "IsDelivery" = $Order/OrderType = Ordering.OrderType.DELIVERY,
+    "AuthorText" = 'Author: ' + $Order/ContactName + ' <' + $Order/ContactEmail + '>', "DateText" = 'Date: ' + $Placed + ' (America/Los_Angeles) · ' + getKey($Order/OrderType),
+    "StatusLabel" = $Status/DevLabel, "StatusText" = $Status/PlainLabel, "StatusClass" = $Status/CssClass, "IsCancelled" = $Order/OrderStatus = Ordering.OrderStatus.CANCELLED,
+    "AddressText" = $Order/AddressLine1 + (if $Order/AddressLine2 = empty or $Order/AddressLine2 = '' then '' else ', ' + $Order/AddressLine2), "CityText" = $Order/City + ', ' + $Order/StateCode + ' ' + $Order/ZipCode,
+    "DeliveryNotes" = $Order/DeliveryNotes, "CourierText" = if $Order/CourierHandle = empty then '' else 'Courier: ' + $Order/CourierHandle, "ContactPhone" = $Order/ContactPhone);
+  CALL MICROFLOW Storefront."Receipt_FillAmounts" (View = $View, Order = $Order);
+  CALL MICROFLOW Storefront."Receipt_FillPayment" (View = $View, Order = $Order);
+  RETURN $View;
+END;
+
+/** Fills the amounts of a receipt. */
+CREATE OR MODIFY MICROFLOW Storefront."Receipt_FillAmounts" ($View: Storefront."ReceiptView", $Order: Ordering."CustomerOrder") FOLDER 'Receipt'
+BEGIN
+  $Subtotal = CALL MICROFLOW Catalog."Money_Format" (Amount = $Order/Subtotal);
+  $Discount = CALL MICROFLOW Catalog."Money_Format" (Amount = 0 - $Order/Discount);
+  $Fee = CALL MICROFLOW Catalog."Money_Format" (Amount = $Order/DeliveryFee);
+  $Tax = CALL MICROFLOW Catalog."Money_Format" (Amount = $Order/Tax);
+  $Tip = CALL MICROFLOW Catalog."Money_Format" (Amount = $Order/Tip);
+  $Total = CALL MICROFLOW Catalog."Money_Format" (Amount = $Order/Total);
+  $FreeFrom = CALL MICROFLOW Catalog."Money_Format" (Amount = @Ordering.FreeDeliveryFrom);
+  CHANGE $View ("SubtotalLabel" = $Subtotal, "HasDiscount" = $Order/Discount > 0, "DiscountTitle" = 'DISCOUNT (' + $Order/CouponCode + ')', "DiscountLabel" = $Discount,
+    "FeeLabel" = $Fee + (if $Order/FeeWaiver = Ordering.FeeWaiver.THRESHOLD then ' (free from ' + $FreeFrom + ')' else if $Order/FeeWaiver = Ordering.FeeWaiver.COUPON then ' (FREE_DISPATCH)' else ''),
+    "TaxLabel" = $Tax, "TipTitle" = 'COURIER_TIP (' + toString($Order/TipPercent) + '%)', "TipLabel" = $Tip, "TotalLabel" = $Total);
+END;
+
+/** Fills the payment and refund lines of a receipt. */
+CREATE OR MODIFY MICROFLOW Storefront."Receipt_FillPayment" ($View: Storefront."ReceiptView", $Order: Ordering."CustomerOrder") FOLDER 'Receipt'
+BEGIN
+  DECLARE $Paid String = '';
+  DECLARE $Refunded String = '';
+  IF $Order/PaidAt != empty THEN
+    $PaidAt = CALL JAVA ACTION Ordering."StoreTime_Format" (Moment = $Order/PaidAt, Pattern = 'yyyy-MM-dd HH:mm:ss');
+    SET $Paid = 'Paid ' + $PaidAt;
+  END IF;
+  IF $Order/RefundedAt != empty THEN
+    $RefundedAt = CALL JAVA ACTION Ordering."StoreTime_Format" (Moment = $Order/RefundedAt, Pattern = 'yyyy-MM-dd HH:mm:ss');
+    SET $Refunded = 'Refund ' + $View/TotalLabel + ' · ' + $Order/RefundId + ' · ' + $RefundedAt;
+  END IF;
+  IF $View/IsCancelled THEN
+    $Cancellation = CALL MICROFLOW Storefront."Cancellation_Describe" (Order = $Order);
+    CHANGE $View ("CancelText" = $Cancellation);
+  END IF;
+  DECLARE $State Enumeration(Ordering."PaymentStatus") = $Order/PaymentStatus;
+  CHANGE $View ("PaymentLabel" = $Order/PaymentLabel, "PaymentState" = getKey($State), "PaymentClass" = if $State = Ordering.PaymentStatus.PAID then 'g-c-green' else if $State = Ordering.PaymentStatus.REFUNDED then 'g-c-warn' else 'g-c-error',
+    "TransactionText" = 'TxID ' + (if $Order/TransactionId = empty then '—' else $Order/TransactionId) + ' (simulated)', "PaidText" = $Paid, "RefundText" = $Refunded);
+END;
+
+/** The lines of an order with their choices. */
+CREATE OR MODIFY MICROFLOW Storefront."Receipt_ListLines" ($OrderLabel: String) RETURNS LIST OF Storefront."ReceiptRow" AS $Rows FOLDER 'Receipt'
+BEGIN
+  $Rows = CREATE LIST OF Storefront."ReceiptRow";
+  $Order = CALL MICROFLOW Storefront."Order_FindByLabel" (OrderLabel = $OrderLabel);
+  IF $Order = empty THEN
+    RETURN $Rows;
+  END IF;
+  RETRIEVE $Lines FROM Ordering."OrderLine" WHERE Ordering.OrderLine_CustomerOrder = $Order SORT BY LineNo ASC;
+  LOOP $Line IN $Lines BEGIN
+    $UnitPrice = CALL MICROFLOW Catalog."Money_Format" (Amount = $Line/UnitPrice);
+    $LineTotal = CALL MICROFLOW Catalog."Money_Format" (Amount = $Line/LineTotal);
+    $Choices = CALL MICROFLOW Storefront."Receipt_DescribeChoices" (Line = $Line);
+    $Row = CREATE Storefront."ReceiptRow" ("ProductName" = $Line/ProductName, "SubText" = $Line/RealName + (if $Line/SizeLabel = empty or $Line/SizeLabel = '' then '' else ' · ' + $Line/SizeLabel), "ChoicesHtml" = $Choices, "Modifiers" = replaceAll($Line/Modifiers, ', ', ' · '),
+      "AllergenText" = $Line/AllergenText, "Quantity" = $Line/Quantity, "UnitPriceLabel" = $UnitPrice, "LineTotalLabel" = $LineTotal);
+    ADD $Row TO $Rows;
+  END LOOP;
+  RETURN $Rows;
+END;
+
+/** Crust, sauce, cheese, extras and removed ingredients of a line; all labels come from the menu, not from visitors. */
+CREATE OR MODIFY MICROFLOW Storefront."Receipt_DescribeChoices" ($Line: Ordering."OrderLine") RETURNS String AS $Html FOLDER 'Receipt'
+BEGIN
+  RETRIEVE $Modifiers FROM Ordering."OrderLineModifier" WHERE Ordering.OrderLineModifier_OrderLine = $Line SORT BY Position ASC;
+  DECLARE $Html String = '';
+  LOOP $Modifier IN $Modifiers BEGIN
+    $Amount = CALL MICROFLOW Catalog."Money_Format" (Amount = $Modifier/Amount);
+    DECLARE $IsExtra Boolean = $Modifier/Kind = 'EXTRA';
+    DECLARE $IsRemoved Boolean = $Modifier/Kind = 'REMOVED';
+    SET $Html = $Html + '<div class="g-mod' + (if $IsExtra then ' g-add' else if $IsRemoved then ' g-rem' else '') + '">'
+      + (if $IsExtra then 'ADD: ' else if $IsRemoved then 'REMOVE: ' else if $Modifier/Kind = 'SERVING' then '' else $Modifier/Kind + ': ') + $Modifier/Label
+      + (if $Modifier/Amount > 0 then ' +' + $Amount else if $Modifier/IsDefault and $Modifier/Kind != 'SERVING' then ' <span class="g-c-muted">(default)</span>' else '') + '</div>';
+  END LOOP;
+  RETURN $Html;
+END;
+
+/** Status history for the customer: time and status only. */
+CREATE OR MODIFY MICROFLOW Storefront."Receipt_ListHistory" ($OrderLabel: String) RETURNS LIST OF Storefront."HistoryRow" AS $Rows FOLDER 'Receipt'
+BEGIN
+  $Rows = CREATE LIST OF Storefront."HistoryRow";
+  $Order = CALL MICROFLOW Storefront."Order_FindByLabel" (OrderLabel = $OrderLabel);
+  IF $Order = empty THEN
+    RETURN $Rows;
+  END IF;
+  $FirstTime = CALL MICROFLOW Storefront."Time_Format" (Moment = $Order/PlacedAt);
+  $First = CREATE Storefront."HistoryRow" ("TimeLabel" = $FirstTime, "StatusLabel" = 'STAGED', "StatusText" = getCaption(Ordering.OrderStatus.PAYMENT_PENDING), "StatusClass" = 'g-st-staged');
+  ADD $First TO $Rows;
+  RETRIEVE $Changes FROM Ordering."StatusChange" WHERE Ordering.StatusChange_CustomerOrder = $Order and FromStatus != empty SORT BY ChangedAt ASC;
+  LOOP $Change IN $Changes BEGIN
+    $Time = CALL MICROFLOW Storefront."Time_Format" (Moment = $Change/ChangedAt);
+    $Status = CALL MICROFLOW Storefront."Status_Describe" (Status = $Change/ToStatus);
+    $Row = CREATE Storefront."HistoryRow" ("TimeLabel" = $Time, "StatusLabel" = $Status/DevLabel, "StatusText" = $Status/PlainLabel, "StatusClass" = $Status/CssClass);
+    ADD $Row TO $Rows;
+  END LOOP;
+  RETURN $Rows;
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Receipt_Start" ($View: Storefront."ReceiptView") FOLDER 'Receipt'
+BEGIN
+  IF not($View/IsFound) THEN
+    SHOW PAGE Storefront.NotFound;
+  END IF;
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Receipt_Print" () FOLDER 'Receipt'
+BEGIN
+  CALL JAVASCRIPT ACTION Storefront."Page_Print" ();
+END;
+
+CREATE OR MODIFY MICROFLOW Storefront."Lookup_Get" () RETURNS Storefront."LookupView" AS $View FOLDER 'Tracking'
+BEGIN
+  $View = CREATE Storefront."LookupView" ();
+  RETURN $View;
+END;
+
+/** git log --grep: finds an order by number and email and says the same for every mismatch (US-133, US-136). */
+CREATE OR MODIFY MICROFLOW Storefront."Lookup_Search" ($View: Storefront."LookupView") FOLDER 'Tracking'
+BEGIN
+  DECLARE $Number String = trim($View/NumberText);
+  DECLARE $Email String = trim($View/Email);
+  CHANGE $View ("OrderLabel" = '', "ProblemTitle" = '', "ProblemText" = '',
+    "NumberError" = if $Number = '' then 'ORDER_NUMBER is required' else if not(isMatch(toUpperCase($Number), '(MX-?)?[0-9]{1,9}')) then 'ORDER_NUMBER must look like MX-1048.' else '',
+    "EmailError" = if $Email = '' then 'CONTACT_EMAIL is required' else if not(isMatch($Email, '[^@\s]+@[^@\s]+\.[^@\s.]{2,}')) then 'Enter a valid email address, e.g. name@example.com' else '');
+  @caption 'Complete?'
+  IF $View/NumberError = '' and $View/EmailError = '' THEN
+    $Session = CALL MICROFLOW Ordering."Session_Get" ();
+    $IsBlocked = CALL MICROFLOW Storefront."Lookup_IsBlocked" (Session = $Session);
+    IF $IsBlocked THEN
+      CHANGE $View ("ProblemTitle" = 'Too many attempts.', "ProblemText" = 'Try again in ' + toString(@Ordering.LookupWindowMinutes) + ' minutes.');
+    ELSE
+      $Order = CALL MICROFLOW Ordering."Order_Lookup" (Session = $Session, NumberText = $Number, Email = $Email);
+      CHANGE $View ("OrderLabel" = if $Order = empty then '' else $Order/OrderLabel, "ProblemTitle" = if $Order = empty then 'No order found.' else '',
+        "ProblemText" = if $Order = empty then 'No order matches this order number and email. Check both values and try again.' else '');
+    END IF;
+  END IF;
+  CHANGE $View REFRESH;
+END;
+
+/** True while the session has to wait after too many failed lookups; the count starts again after the pause. */
+CREATE OR MODIFY MICROFLOW Storefront."Lookup_IsBlocked" ($Session: Ordering."GuestSession") RETURNS Boolean AS $IsBlocked FOLDER 'Tracking'
+BEGIN
+  IF $Session/LookupBlockedUntil = empty THEN
+    RETURN false;
+  END IF;
+  @caption 'Blocked?'
+  IF $Session/LookupBlockedUntil > [%CurrentDateTime%] THEN
+    RETURN true;
+  END IF;
+  CHANGE $Session ("LookupBlockedUntil" = empty, "LookupFailures" = 0, "FirstFailureAt" = empty) COMMIT;
+  RETURN false;
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Lookup_Submit" ($View: Storefront."LookupView") FOLDER 'Tracking'
+BEGIN
+  CALL MICROFLOW Storefront."Lookup_Search" (View = $View);
+  IF $View/OrderLabel != empty and $View/OrderLabel != '' THEN
+    CALL JAVASCRIPT ACTION Storefront."Event_Send" (Name = 'gp-cart-changed');
+    SHOW PAGE Storefront.Tracking (OrderLabel = $View/OrderLabel);
+  ELSE
+    CALL JAVASCRIPT ACTION Storefront."Element_Focus" (Selector = '.g-lookup .g-invalid input, .g-lookup input');
+  END IF;
+END;
+
+/** Personal tracking link: remembers the access and leads to the order (US-121). */
+CREATE OR MODIFY MICROFLOW Storefront."Token_Open" ($Token: String) RETURNS Storefront."LookupView" AS $View FOLDER 'Tracking'
+BEGIN
+  $Session = CALL MICROFLOW Ordering."Session_Get" ();
+  $Order = CALL MICROFLOW Ordering."Order_OpenByToken" (Session = $Session, Token = $Token);
+  $View = CREATE Storefront."LookupView" ("OrderLabel" = if $Order = empty then '' else $Order/OrderLabel);
+  RETURN $View;
+END;
+
+CREATE OR MODIFY NANOFLOW Storefront."Token_Start" ($View: Storefront."LookupView") FOLDER 'Tracking'
+BEGIN
+  IF $View/OrderLabel != empty and $View/OrderLabel != '' THEN
+    CALL JAVASCRIPT ACTION Storefront."Event_Send" (Name = 'gp-cart-changed');
+    SHOW PAGE Storefront.Tracking (OrderLabel = $View/OrderLabel);
+  END IF;
+END;
+
+-- Access of the visitor: exactly the flows that pages and nanoflows call (maintained by tools/ui2mdl.py).
+GRANT EXECUTE ON MICROFLOW Storefront.Track_Open TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Track_Get TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Track_Refresh TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Track_ListLog TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Track_Start TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Track_Poll TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Track_ToggleConfirm TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Track_Dismiss TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Track_Rollback TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Track_RetryPayment TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Receipt_Get TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Receipt_ListLines TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Receipt_ListHistory TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Receipt_Start TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Receipt_Print TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Lookup_Get TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Lookup_Search TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Lookup_Submit TO Storefront."Guest";
+GRANT EXECUTE ON MICROFLOW Storefront.Token_Open TO Storefront."Guest";
+GRANT EXECUTE ON NANOFLOW Storefront.Token_Start TO Storefront."Guest";
