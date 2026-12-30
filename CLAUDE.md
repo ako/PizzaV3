@@ -42,31 +42,39 @@ Scripts live in `mdlsource/`, one file per concern.
 **Each starts with `mdl 1;`.** A headerless one is `mdl 0`: upgrade it first,
 `./mxcli fmt --upgrade --header -p PizzaV3.mpr -w <file>`, then
 `check --deprecations=error --v1=error` it; never mix them in a file.
-Exec a change twice: the second run must write nothing (unchanged).
+Apply a change twice: the second run must write nothing (unchanged).
 
-## The gates, in order
+## Start here
 
-Run them cheapest-first; each is only worth paying for once the one above is clean.
-**They are the definition of done, not a menu** — a change is finished when they have
-all been run and you have said what each one reported.
+- `docs/project-map.md` — where things happen, the main flows, the helper scripts. Read it before searching.
+- `docs/mdl-cheat-sheet.md` — forms that work here and the traps already met. Read it before writing MDL.
 
-**Once per change, not per edit** — a change being a coherent unit of work, not a
-statement and not a file write. Iterate with `exec`, then run the gates once over the
-result: the whole list after every edit proves nothing the one run at the end does not.
+## Making a change
+
+**The standard step is one command.** It checks the script, applies it only when the check passed, then runs lint and
+Mendix's own check, and reports only what is new against `verify-baseline/`:
 
 ```bash
-./mxcli check script.mdl -p PizzaV3.mpr      # syntax + references, no apply (~2s)
-./mxcli exec script.mdl -p PizzaV3.mpr       # apply
-./mxcli lint -p PizzaV3.mpr                  # rules (~3s)
-./mxcli report -p PizzaV3.mpr                # scored quality report
-./mxcli docker check -p PizzaV3.mpr          # mxbuild, the slow one (~25s)
-./mxcli test tests/ -p PizzaV3.mpr --local   # microflow tests (~30s cold, ~2s warm)
-./mxcli run --local --watch --detach -p PizzaV3.mpr   # the app, backgrounded; then `run wait`/`status`/`stop`
+./mxcli verify -p PizzaV3.mpr --apply script.mdl      # ~25s; a script that fails the check changes nothing
 ```
 
-**`lint` printing no errors is not a pass** — read the warning count, and read
-`report`'s score. A green `check` proves nothing about behaviour or about how
-a page renders: logic needs `test`, and anything visual needs the app actually running.
+Page templates go through `tools/build-ui.sh`; run `./mxcli verify -p PizzaV3.mpr` after it.
+
+**Once per change** — a coherent unit of work, not every edit — also run what `verify` does not cover by default.
+**This is the definition of done, not a menu**; say what each one reported:
+
+```bash
+./mxcli verify -p PizzaV3.mpr --through test          # lint, Mendix check and the unit tests (~2 min cold)
+./mxcli report -p PizzaV3.mpr                         # scored quality report
+tools/browser-tests.sh                                # restarts the app; journeys, pixel comparison, reset (~3 min)
+```
+
+`verify` passing means nothing got **worse**; `report` has the score of the whole. A green check proves nothing about how a
+page renders: anything visual needs the browser tests.
+
+**The baseline** holds the findings the project already had. After solving some, or accepting a new warning on purpose,
+record it again with `--update-baseline` (add `--stages test` for the tests) and commit it with the change. Never record a
+baseline to make a failure disappear.
 
 Set `mx` up once with `./mxcli setup mxbuild -p PizzaV3.mpr`. To call it directly,
 name the version — `~/.mxcli/mxbuild/<version>/modeler/mx` — because a `*` glob
@@ -110,7 +118,7 @@ it — that IS the index, so list the directory rather than looking for a table.
 
 Bootstrap set these up; they are only worth having if every change keeps them.
 
-1. **Run the gates above, in order**, and say what each reported — not "it builds".
+1. **Run the checks under "Making a change"**, and say what each reported — not "it builds".
 2. **Capture requirements as they arrive** — `./mxcli brain capture "<requirement>"
    --slice <slice> -a @Mod.Thing`. Never tick anything off: `brain plan` derives what
    is built from the model, so finishing the work is what moves the number.

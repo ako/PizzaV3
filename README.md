@@ -27,6 +27,9 @@ A new database fills itself with the seed data in `resources/seed/` on first sta
 | `tests/` | microflow unit tests |
 | `e2e/` | browser journeys and pixel comparison with the prototype |
 | `FINDINGS.md` | surprises met while building, and how they were verified |
+| `docs/project-map.md` | main flows and helper scripts, for whoever changes something |
+| `docs/mdl-cheat-sheet.md` | traps met while writing MDL |
+| `verify-baseline/` | findings the project already has; `./mxcli verify` reports only new ones |
 | `tools/volume.sql` | fills a local test database with about 8,000 orders for measuring |
 | `RUN/delivery-notes.md` | what a reviewer needs to know to try everything |
 
@@ -46,7 +49,7 @@ Modules depend on each other in one direction: Storefront → Simulation → Ord
 |---|---|
 | Mendix consistency check | 0 errors |
 | Unit tests | 41 of 41 |
-| Browser journeys | 31 of 31, and 2 in the `reset` project |
+| Browser journeys | 32 of 32, and 2 in the `reset` project |
 | Pixel comparison | 36 of 36 |
 | Microflow coverage by the journeys | 161 of 193; 24 more run at startup or on a schedule |
 | Security report | no high or medium finding open |

@@ -4,19 +4,18 @@ Playwright tests in three projects:
 
 | Project | What it proves |
 |---|---|
-| `journeys` | 31 user journeys; the title of each names its stories |
+| `journeys` | 32 user journeys; the title of each names its stories |
 | `visual` | 36 page and width combinations equal the prototype pixel by pixel (1440, 834 and 390 px wide) |
-| `reset` | a scheduled reset of the demo data under an open screen; runs last, because it ends every session |
+| `reset` | a failing database, and a scheduled reset of the demo data under an open screen; runs last, because it ends every session |
 
 ## Run them
 
 ```bash
-./mxcli run --local --detach --constant Simulation.SpeedFactor=10 -p PizzaV3.mpr   # ten times faster kitchen
-./mxcli run wait -p PizzaV3.mpr
-cd e2e && npm install && npx playwright install chromium
-npm run journeys
-npm run visual
+cd e2e && npm install && npx playwright install chromium && cd ..   # once, unless Playwright is installed already
+tools/browser-tests.sh                                              # starts the app, runs everything; or: journeys, visual, reset, and a filter
 ```
+
+After a failed pixel comparison, `tools/visual-diff.py` puts all differences in one picture.
 
 The journeys expect the seed data and read a few facts from the local database (`PGHOST`, `PGUSER`, `PGPASSWORD`,
 `PGDATABASE`; default `mendix` / `pizzav3` on 127.0.0.1).
