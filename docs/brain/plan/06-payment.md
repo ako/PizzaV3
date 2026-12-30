@@ -89,3 +89,7 @@ As a guest, I want a clear reason when my payment fails, so that I can pick anot
 Anchors: `@Storefront.Tracking` · id `effd00` · 2026-12-29
 
 As a guest who closed the payment sheet, I want to finish or cancel a failed payment from the tracking page, so that I am never stuck. 4 acceptance criteria: mxbench stories page, US-113.
+
+## Paying an order takes only the ordered items out of the cart; what the guest added after placing it stays. US-103 says the cart is emptied, which still holds when nothing was added.
+
+Anchors: `@Ordering.Cart_RemoveOrdered` · id `717a1b` · 2026-12-30

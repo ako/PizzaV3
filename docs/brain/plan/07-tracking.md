@@ -107,3 +107,7 @@ As a developer-customer, I want to watch my order's log like a build log, so tha
 Anchors: `@Storefront.Lookup_IsBlocked` · id `fadaca` · 2026-12-29
 
 As the store, I want repeated failed lookups to be slowed down, so that nobody can guess other people's orders. 2 acceptance criteria: mxbench stories page, US-136.
+
+## Failed order lookups count per session (US-136) and also per order number and per email across sessions, so that a new session gives no new attempts. A success does not reset the count.
+
+Anchors: `@Ordering.Lookup_IsRefused` · id `d1c43c` · 2026-12-30
