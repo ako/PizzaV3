@@ -173,6 +173,12 @@
     },
     {
       "rule": "ARCH003",
+      "document": "Ordering.LookupFailure",
+      "documentType": "Entity",
+      "message": "Entity 'LookupFailure' has no business key. Add a UNIQUE NOT NULL attribute for cross-system identification."
+    },
+    {
+      "rule": "ARCH003",
       "document": "Ordering.OrderAccess",
       "documentType": "Entity",
       "message": "Entity 'OrderAccess' has no business key. Add a UNIQUE NOT NULL attribute for cross-system identification."
@@ -224,12 +230,6 @@
       "document": "Simulation.SimState",
       "documentType": "Entity",
       "message": "Entity 'SimState' has no business key. Add a UNIQUE NOT NULL attribute for cross-system identification."
-    },
-    {
-      "rule": "ARCH004",
-      "document": "Catalog",
-      "documentType": "module",
-      "message": "Module Catalog may hold more than one context: at least a fifth of its clustered documents fall in each of 2 clusters of the reference graph."
     },
     {
       "rule": "ARCH004",
@@ -377,6 +377,12 @@
     },
     {
       "rule": "CONV007",
+      "document": "Ordering.LookupFailure",
+      "documentType": "Entity",
+      "message": "Entity 'Ordering.LookupFailure' has unconstrained READ access for role 'Ordering.Administrator' - all rows are accessible"
+    },
+    {
+      "rule": "CONV007",
       "document": "Ordering.OrderAccess",
       "documentType": "Entity",
       "message": "Entity 'Ordering.OrderAccess' has unconstrained READ access for role 'Ordering.Administrator' - all rows are accessible"
@@ -488,6 +494,12 @@
       "document": "Simulation.Courier_Advance",
       "documentType": "Microflow",
       "message": "Microflow 'Courier_Advance' has 20 activities (convention max: 15). Split into sub-microflows."
+    },
+    {
+      "rule": "CONV009",
+      "document": "Simulation.Demo_Clear",
+      "documentType": "Microflow",
+      "message": "Microflow 'Demo_Clear' has 16 activities (convention max: 15). Split into sub-microflows."
     },
     {
       "rule": "CONV009",
@@ -648,6 +660,12 @@
       "document": "Ordering.CustomerOrder",
       "documentType": "Entity",
       "message": "Entity 'CustomerOrder' has 58 attributes (max: 10). Consider splitting into smaller entities."
+    },
+    {
+      "rule": "DESIGN001",
+      "document": "Ordering.OrderLine",
+      "documentType": "Entity",
+      "message": "Entity 'OrderLine' has 11 attributes (max: 10). Consider splitting into smaller entities."
     },
     {
       "rule": "DESIGN001",

@@ -47,6 +47,12 @@ CREATE OR MODIFY PERSISTENT ENTITY Ordering."GuestSession" (
   "FirstFailureAt": DateTime,
   "LookupBlockedUntil": DateTime
 ) INDEX ("StartedAt");
+/** A failed order lookup. Counted per order number and per email, whichever session it came from; removed by Sessions_CleanUp. */
+CREATE OR MODIFY PERSISTENT ENTITY Ordering."LookupFailure" (
+  "OrderNumber": Integer DEFAULT 0,
+  "ContactEmail": String(120),
+  "FailedAt": DateTime
+) INDEX ("OrderNumber", "FailedAt") INDEX ("ContactEmail", "FailedAt") INDEX ("FailedAt");
 /** One configuration in the cart. The attributes from ProductName on are derived from the catalog by CartLine_Refresh. */
 CREATE OR MODIFY PERSISTENT ENTITY Ordering."CartLine" (
   "LineNo": Integer DEFAULT 0,
@@ -152,7 +158,8 @@ CREATE OR MODIFY PERSISTENT ENTITY Ordering."OrderLine" (
   "UnitPrice": Decimal DEFAULT 0,
   "LineTotal": Decimal DEFAULT 0,
   "Modifiers": String(1000),
-  "AllergenText": String(400)
+  "AllergenText": String(400),
+  "ConfigKey": String(500)
 );
 /** Snapshot of one choice on an order line: base option, extra, removed ingredient or serving. */
 CREATE OR MODIFY PERSISTENT ENTITY Ordering."OrderLineModifier" (
@@ -268,7 +275,7 @@ CREATE OR MODIFY CONSTANT Ordering."MaxItemsPerOrder" ( Type: Integer, DefaultVa
 CREATE OR MODIFY CONSTANT Ordering."MaxPaymentAttempts" ( Type: Integer, DefaultValue: 3 );
 /** Failed order lookups after which a session has to wait. */
 CREATE OR MODIFY CONSTANT Ordering."MaxLookupFailures" ( Type: Integer, DefaultValue: 5 );
-/** Minutes in which failed lookups are counted, and how long a session then waits. */
+/** Minutes in which failed lookups are counted, per session, order number and email, and how long a session then waits. */
 CREATE OR MODIFY CONSTANT Ordering."LookupWindowMinutes" ( Type: Integer, DefaultValue: 10 );
 
 GRANT READ *,
@@ -276,6 +283,7 @@ GRANT READ *,
 
 -- Read-only support access. Contact data, tokens and session keys are left out on purpose; everything changes through microflows only.
 GRANT READ ("StartedAt", "OrderType", "CouponCode", "LookupFailures", "LookupBlockedUntil") ON ENTITY Ordering."GuestSession" TO Ordering."Administrator";
+GRANT READ ("OrderNumber", "FailedAt") ON ENTITY Ordering."LookupFailure" TO Ordering."Administrator";
 GRANT READ * ON ENTITY Ordering."CartLine" TO Ordering."Administrator";
 GRANT READ ("TipPercent", "PaymentMethod", "TestCard") ON ENTITY Ordering."CheckoutDraft" TO Ordering."Administrator";
 GRANT READ * ON ENTITY Ordering."OrderCounter" TO Ordering."Administrator";

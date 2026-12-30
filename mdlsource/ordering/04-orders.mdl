@@ -173,7 +173,7 @@ BEGIN
   DECLARE $IsPizza Boolean = $Build/Category = Catalog.MenuCategory.PIZZAS;
   $Line = CREATE Ordering."OrderLine" ("LineNo" = $LineNo, "ProductCode" = $Build/ProductCode, "ProductName" = $Build/ProductName, "RealName" = $Build/RealName,
     "SizeLabel" = if $IsPizza then getCaption($Build/Size) else '', "Quantity" = $Build/Quantity, "UnitPrice" = $Build/UnitPrice, "LineTotal" = $Build/LineTotal,
-    "Modifiers" = $Build/Modifiers, "AllergenText" = $Build/AllergenText, Ordering.OrderLine_CustomerOrder = $Order) COMMIT;
+    "Modifiers" = $Build/Modifiers, "AllergenText" = $Build/AllergenText, "ConfigKey" = $Build/ConfigKey, Ordering.OrderLine_CustomerOrder = $Order) COMMIT;
   IF not($IsPizza) THEN
     $Serving = CREATE Ordering."OrderLineModifier" ("Kind" = 'SERVING', "Label" = $Build/Serving, "IsDefault" = true, Ordering.OrderLineModifier_OrderLine = $Line) COMMIT;
     RETURN;
@@ -283,7 +283,7 @@ BEGIN
   END IF;
 END;
 
-/** Payment succeeded: the order is queued and the cart it came from is emptied (US-103). */
+/** Payment succeeded: the order is queued and its items leave the cart (US-103). */
 CREATE OR MODIFY MICROFLOW Ordering."Payment_Approve" ($Order: Ordering."CustomerOrder", $Attempt: Ordering."PaymentAttempt") FOLDER 'Payment'
 BEGIN
   $Hex = CALL JAVA ACTION Ordering."Hex_Random" (Length = 12);
@@ -297,7 +297,7 @@ BEGIN
   RETRIEVE $Access FROM Ordering."OrderAccess" WHERE Ordering.OrderAccess_CustomerOrder = $Order and WasPlaced = true FIRST;
   IF $Access != empty THEN
     RETRIEVE $Session FROM $Access/Ordering.OrderAccess_GuestSession;
-    CALL MICROFLOW Ordering."Cart_Clear" (Session = $Session);
+    CALL MICROFLOW Ordering."Cart_RemoveOrdered" (Session = $Session, Order = $Order);
     RETRIEVE $Drafts FROM Ordering."CheckoutDraft" WHERE Ordering.CheckoutDraft_GuestSession = $Session;
     DELETE $Drafts;
   END IF;
@@ -388,19 +388,38 @@ BEGIN
   RETURN $Order;
 END;
 
-/** Finds a guest order by number and email (US-133). One message for every mismatch, and a pause after 5 failures in 10 minutes (US-136). */
-CREATE OR MODIFY MICROFLOW Ordering."Order_Lookup" ($Session: Ordering."GuestSession", $NumberText: String, $Email: String) RETURNS Ordering."CustomerOrder" AS $Order FOLDER 'Access'
+/** The number in an order number as a guest types it, with or without MX-; 0 when it is none. */
+CREATE OR MODIFY MICROFLOW Ordering."OrderNumber_Read" ($NumberText: String) RETURNS Integer AS $Number FOLDER 'Access'
 BEGIN
   DECLARE $Digits String = replaceFirst(toUpperCase(trim($NumberText)), '^MX-?', '');
-  DECLARE $Number Integer = if isMatch($Digits, '[0-9]{1,9}') then parseInteger($Digits) else 0;
+  RETURN if isMatch($Digits, '[0-9]{1,9}') then parseInteger($Digits) else 0;
+END;
+
+/** True when this order number or this email had too many failed lookups in the last minutes, also from other sessions: a new session must not give new attempts (US-136). Says nothing about whether the order exists. */
+CREATE OR MODIFY MICROFLOW Ordering."Lookup_IsRefused" ($NumberText: String, $Email: String) RETURNS Boolean AS $IsRefused FOLDER 'Access'
+BEGIN
+  $Number = CALL MICROFLOW Ordering."OrderNumber_Read" (NumberText = $NumberText);
+  DECLARE $Mail String = toLowerCase(trim($Email));
+  DECLARE $WindowStart DateTime = addMinutes([%CurrentDateTime%], -@Ordering.LookupWindowMinutes);
+  RETRIEVE $ForNumber FROM Ordering."LookupFailure" WHERE OrderNumber = $Number and FailedAt > $WindowStart;
+  $NumberCount = COUNT $ForNumber;
+  RETRIEVE $ForEmail FROM Ordering."LookupFailure" WHERE ContactEmail = $Mail and FailedAt > $WindowStart;
+  $EmailCount = COUNT $ForEmail;
+  RETURN $NumberCount >= @Ordering.MaxLookupFailures or $EmailCount >= @Ordering.MaxLookupFailures;
+END;
+
+/** Finds a guest order by number and email (US-133). One message for every mismatch, and a pause after 5 failures in 10 minutes (US-136). A success does not reset the count, or an own order would give new attempts. */
+CREATE OR MODIFY MICROFLOW Ordering."Order_Lookup" ($Session: Ordering."GuestSession", $NumberText: String, $Email: String) RETURNS Ordering."CustomerOrder" AS $Order FOLDER 'Access'
+BEGIN
+  $Number = CALL MICROFLOW Ordering."OrderNumber_Read" (NumberText = $NumberText);
   DECLARE $Mail String = toLowerCase(trim($Email));
   RETRIEVE $Found FROM Ordering."CustomerOrder" WHERE OrderNumber = $Number and OrderSource = 'GUEST' FIRST;
   @caption 'E-mail matches?'
   IF $Found != empty and toLowerCase($Found/ContactEmail) = $Mail THEN
-    CHANGE $Session ("LookupFailures" = 0, "FirstFailureAt" = empty) COMMIT;
     CALL MICROFLOW Ordering."OrderAccess_Grant" (Session = $Session, Order = $Found, WasPlaced = false);
     RETURN $Found;
   END IF;
+  $Failure = CREATE Ordering."LookupFailure" ("OrderNumber" = $Number, "ContactEmail" = $Mail, "FailedAt" = [%CurrentDateTime%]) COMMIT;
   DECLARE $WindowStart DateTime = addMinutes([%CurrentDateTime%], -@Ordering.LookupWindowMinutes);
   DECLARE $IsNewWindow Boolean = $Session/FirstFailureAt = empty or $Session/FirstFailureAt < $WindowStart;
   DECLARE $Failures Integer = if $IsNewWindow then 1 else $Session/LookupFailures + 1;
@@ -437,4 +456,6 @@ BEGIN
     END IF;
   END LOOP;
   DELETE $Abandoned;
+  RETRIEVE $OldFailures FROM Ordering."LookupFailure" WHERE FailedAt < $Limit;
+  DELETE $OldFailures;
 END;

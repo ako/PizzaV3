@@ -1,4 +1,4 @@
-const { test, expect, sql, signOut } = require('../support/shop');
+const { test, expect, sql, signOut, GUEST } = require('../support/shop');
 
 const badge = page => page.locator('.g-trk-head .g-badge');
 const changes = (order, status) => sql(`select count(*) from ordering$statuschange s join ordering$customerorder o on o.id = s.ordering$statuschange_customerorder where o.ordernumber = ${order.slice(3)} and s.tostatus = '${status}'`);
@@ -49,9 +49,10 @@ test('US-133 lookup: required, unknown, mismatch and a forgiving match', async (
     await shop.lookUp('', '');
     await expect(page.locator('.g-lookup')).toContainText('ORDER_NUMBER is required');
     await expect(page.locator('.g-lookup')).toContainText('CONTACT_EMAIL is required');
-    await shop.lookUp('MX-1999', 'taylor.brooks@example.com');
+    const email = `mismatch.${Date.now()}@example.com`;
+    await shop.lookUp('MX-1999', email);
     const unknown = await page.locator('.g-lookup .g-notice').innerText();
-    await shop.lookUp('MX-1014', 'taylor.brooks@example.com');
+    await shop.lookUp('MX-1014', email);
     await expect(page.locator('.g-lookup .g-notice')).toHaveText(unknown.replace(/\s+/g, ' '));
     await shop.lookUp(' 1014 ', 'JORDAN.LEE@example.com ');
     await expect(page).toHaveURL(/\/track\/MX-1014$/);
@@ -59,13 +60,29 @@ test('US-133 lookup: required, unknown, mismatch and a forgiving match', async (
 });
 
 test('US-136 five wrong lookups pause the search', async ({ page, shop }) => {
+    const email = `nobody.${Date.now()}@example.com`; // failures also count per address, so every run needs its own
     await page.goto('/p/track');
     for (let i = 0; i < 6; i++) {
-        await shop.fill({ ORDER_NUMBER: 'MX-90' + i, CONTACT_EMAIL: 'nobody@example.com' });
+        await shop.fill({ ORDER_NUMBER: 'MX-90' + i, CONTACT_EMAIL: email });
         await page.getByRole('button', { name: 'Find order' }).click();
         await expect(page.locator('.g-lookup .g-notice')).toContainText(i < 5 ? 'No order matches' : 'Too many attempts. Try again in 10 minutes.');
         await page.waitForTimeout(300);
     }
+});
+
+test('US-136 a new session does not give new attempts on the same order', async ({ page, shop, context }) => {
+    const order = await shop.order({ type: 'PICKUP' });
+    await shop.confirmed();
+    for (let i = 0; i < 5; i++) {
+        await shop.lookUp(order, `guess.${Date.now()}@example.com`);
+        await expect(page.locator('.g-lookup .g-notice')).toContainText('No order matches');
+    }
+    // The first session ends before the second starts: the trial licence allows only six at a time.
+    await signOut(page);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await context.clearCookies();
+    await shop.lookUp(order, GUEST.CONTACT_EMAIL);
+    await expect(page.locator('.g-lookup .g-notice')).toContainText('Too many attempts. Try again in 10 minutes.');
 });
 
 test('US-134 US-128 tracking link opens the order in another browser; an altered link does not', async ({ page, shop, browser }) => {

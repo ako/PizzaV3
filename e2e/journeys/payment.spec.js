@@ -17,6 +17,19 @@ test('US-101 US-102 US-103 US-110 approved payment leads to the confirmation and
     await expect(page).toHaveURL(new RegExp('/track/' + order));
 });
 
+test('US-103 paying an earlier order keeps what was added to the cart afterwards', async ({ page, shop }) => {
+    const order = await shop.order({ card: '0002' });
+    await expect(failed(page)).toBeVisible();
+    await shop.add(['Mate Compiler Tonic', 'drinks']);
+    await expect(shop.cartButton).toHaveAttribute('aria-label', /2 items/);
+    await shop.track(order);
+    await page.getByText('Retry payment').click();
+    await page.locator('.g-modal .g-opt', { hasText: '4242' }).click();
+    await page.getByLabel(/Retry payment/).last().click();
+    await shop.confirmed();
+    await expect(shop.cartButton).toHaveAttribute('aria-label', / 1 items/);
+});
+
 test('US-104 to US-107 three failed payments roll the order back and keep the cart', async ({ page, shop }) => {
     await shop.order({ card: '0002' });
     await expect(failed(page)).toBeVisible();

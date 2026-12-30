@@ -33,6 +33,7 @@ type of a flow, but directly after the name of a page, snippet or Java action.
 | `RETURN` inside a loop is refused (CE0068) | set a variable in the loop, return after it |
 | An object cannot be declared or assigned with `DECLARE` or `SET` (CE0053, CE7247) | get it from a parameter, a retrieve, a create or a called flow |
 | Assigning a value without `SET` is refused under `mdl 1` | `SET $I = $I + 1;`, but `$List = FILTER …` and `$Object = CREATE …` without it |
+| `CHANGE` sets its attributes one by one, so a later expression reads the value an earlier one just set | calculate with a variable before the `CHANGE` |
 | `CASE` over an enumeration needs `(empty)` (CE0079), and has no `ELSE` | one `WHEN` per value plus `WHEN (empty)` |
 | A `{` in a text is read as a parameter (CE0712) | pass the text as a parameter: `'{1}' WITH ({1} = '…')` |
 | A list or data view directly in a layout is refused (CE6086) | put it in a snippet and call the snippet |

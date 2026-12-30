@@ -138,6 +138,34 @@ $left = count $lines;
 /
 
 /**
+ * @test US-103 a payment takes only the ordered items out of the cart and keeps what was added later
+ * @expect $count = 2
+ * @expect $kept/Quantity = 1
+ * @expect $kept/LineTotal = $kept/UnitPrice
+ * @expect $coupon = 'LATER'
+ */
+$session = create Ordering."GuestSession" ("UserName" = 'test-103') commit;
+retrieve $pizza from Catalog."Product" where Code = 'PZ-05' first;
+retrieve $drink from Catalog."Product" where Code = 'DR-01' first;
+retrieve $other from Catalog."Product" where Code = 'DR-03' first;
+$build = call microflow Catalog."Build_CreateDefault"(Product = $pizza);
+$drinkBuild = call microflow Catalog."Build_CreateDefault"(Product = $drink);
+$otherBuild = call microflow Catalog."Build_CreateDefault"(Product = $other);
+call microflow Ordering."Cart_AddBuild"(Session = $session, Build = $build, EditedLine = empty);
+call microflow Ordering."Cart_AddBuild"(Session = $session, Build = $drinkBuild, EditedLine = empty);
+$checkout = create Ordering."Checkout" ("SubmitToken" = 'test-token-103', "OrderType" = Ordering.OrderType.PICKUP, "ContactName" = 'Test Guest', "ContactEmail" = 'test@example.com', "ContactPhone" = '4155550199');
+$order = call microflow Ordering."Order_Place"(Session = $session, Checkout = $checkout);
+call microflow Ordering."Cart_AddBuild"(Session = $session, Build = $build, EditedLine = empty);
+call microflow Ordering."Cart_AddBuild"(Session = $session, Build = $otherBuild, EditedLine = empty);
+change $session ("CouponCode" = 'LATER') commit;
+call microflow Ordering."Payment_Settle"(Order = $order);
+retrieve $lines from Ordering."CartLine" where Ordering.CartLine_GuestSession = $session;
+$count = count $lines;
+$kept = find $lines where $currentObject/ProductCode = 'PZ-05';
+declare $coupon String = $session/CouponCode;
+/
+
+/**
  * @test US-104 US-107 a declined card can be retried; the third failure cancels the order
  * @expect $afterFirst = 'PAYMENT_FAILED'
  * @expect $retry = true
@@ -180,6 +208,29 @@ retrieve $refunded from Ordering."CustomerOrder" where OrderNumber = 990108 firs
 $order2 = call microflow Ordering."Order_Create"(Number = 990109, Checkout = $checkout, Builds = $builds, Totals = $totals, OrderSource = Ordering.OrderSource.GUEST);
 change $order2 ("OrderStatus" = Ordering.OrderStatus.BAKING) commit;
 $second = call microflow Ordering."Order_CancelByGuest"(OrderNumber = 990109);
+/
+
+/**
+ * @test US-136 failures count per order number and per email in every session, and a success does not reset them
+ * @expect $before = false
+ * @expect $sameNumber = true
+ * @expect $sameEmail = true
+ * @expect $unrelated = false
+ * @expect $first/LookupFailures = 4
+ */
+$first = create Ordering."GuestSession" ("UserName" = 'test-136a') commit;
+$second = create Ordering."GuestSession" ("UserName" = 'test-136b') commit;
+declare $n Integer = 0;
+while $n < 4 begin
+  $wrong = call microflow Ordering."Order_Lookup"(Session = $first, NumberText = '1040', Email = 'guess@example.com');
+  set $n = $n + 1;
+end while;
+$own = call microflow Ordering."Order_Lookup"(Session = $first, NumberText = '1040', Email = 'jordan.lee@example.com');
+$before = call microflow Ordering."Lookup_IsRefused"(NumberText = 'MX-1040', Email = 'guess@example.com');
+$fifth = call microflow Ordering."Order_Lookup"(Session = $second, NumberText = '1040', Email = 'Guess@example.com');
+$sameNumber = call microflow Ordering."Lookup_IsRefused"(NumberText = ' mx-1040', Email = 'jordan.lee@example.com');
+$sameEmail = call microflow Ordering."Lookup_IsRefused"(NumberText = '1041', Email = 'GUESS@example.com ');
+$unrelated = call microflow Ordering."Lookup_IsRefused"(NumberText = '1041', Email = 'jordan.lee@example.com');
 /
 
 /**

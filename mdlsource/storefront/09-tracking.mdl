@@ -363,7 +363,9 @@ BEGIN
   IF $View/NumberError = '' and $View/EmailError = '' THEN
     $Session = CALL MICROFLOW Ordering."Session_Get" ();
     $IsBlocked = CALL MICROFLOW Storefront."Lookup_IsBlocked" (Session = $Session);
-    IF $IsBlocked THEN
+    $IsRefused = CALL MICROFLOW Ordering."Lookup_IsRefused" (NumberText = $Number, Email = $Email);
+    @caption 'Too many attempts?'
+    IF $IsBlocked or $IsRefused THEN
       CHANGE $View ("ProblemTitle" = 'Too many attempts.', "ProblemText" = 'Try again in ' + toString(@Ordering.LookupWindowMinutes) + ' minutes.');
     ELSE
       $Order = CALL MICROFLOW Ordering."Order_Lookup" (Session = $Session, NumberText = $Number, Email = $Email);
