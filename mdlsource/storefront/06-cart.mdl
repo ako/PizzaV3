@@ -1,6 +1,7 @@
 mdl 1;
 -- Cart drawer MANIFEST.LOCK (EP-04).
 
+/** The cart of this session with its amounts and messages. */
 CREATE OR MODIFY MICROFLOW Storefront."Cart_Get" () RETURNS Storefront."CartView" AS $View FOLDER 'Cart'
 BEGIN
   $View = CREATE Storefront."CartView" ();
@@ -56,6 +57,7 @@ BEGIN
   RETURN $Rows;
 END;
 
+/** The rows of the cart window. */
 CREATE OR MODIFY MICROFLOW Storefront."Cart_ListRows" ($View: Storefront."CartView") RETURNS LIST OF Storefront."CartRow" AS $Rows FOLDER 'Cart'
 BEGIN
   IF not($View/HasItems) THEN
@@ -74,13 +76,15 @@ BEGIN
   CHANGE $View REFRESH;
 END;
 
+/** Raises or lowers the quantity of a cart row by one; below one it asks to remove the row. */
 CREATE OR MODIFY MICROFLOW Storefront."Cart_ChangeQuantity" ($View: Storefront."CartView", $LineNo: Integer, $Step: Integer) FOLDER 'Cart'
 BEGIN
   $Session = CALL MICROFLOW Ordering."Session_Get" ();
-  $Changed = CALL MICROFLOW Ordering."CartLine_ChangeQuantity" (Session = $Session, LineNo = $LineNo, Step = if $Step > 0 then 1 else -1);
+  CALL MICROFLOW Ordering."CartLine_ChangeQuantity" (Session = $Session, LineNo = $LineNo, Step = if $Step > 0 then 1 else -1);
   CALL MICROFLOW Storefront."Cart_Update" (View = $View, Session = $Session);
 END;
 
+/** Removes one row from the cart. */
 CREATE OR MODIFY MICROFLOW Storefront."Cart_RemoveRow" ($View: Storefront."CartView", $LineNo: Integer) RETURNS String AS $Name FOLDER 'Cart'
 BEGIN
   $Session = CALL MICROFLOW Ordering."Session_Get" ();
@@ -89,6 +93,7 @@ BEGIN
   RETURN $Name;
 END;
 
+/** Removes everything from the cart of this session. */
 CREATE OR MODIFY MICROFLOW Storefront."Cart_Empty" ($View: Storefront."CartView") FOLDER 'Cart'
 BEGIN
   $Session = CALL MICROFLOW Ordering."Session_Get" ();
@@ -107,6 +112,7 @@ BEGIN
   CALL MICROFLOW Storefront."Cart_Update" (View = $View, Session = $Session);
 END;
 
+/** Removes the coupon code from the cart. */
 CREATE OR MODIFY MICROFLOW Storefront."Cart_RemoveCode" ($View: Storefront."CartView") RETURNS String AS $Code FOLDER 'Cart'
 BEGIN
   $Session = CALL MICROFLOW Ordering."Session_Get" ();

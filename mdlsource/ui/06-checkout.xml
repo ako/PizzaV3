@@ -1,6 +1,6 @@
 <ui>
 <!-- SCR-06 checkout -->
-<page name="Checkout" title="Checkout — Git Pizza MxDev" url="checkout" layout="Storefront.Shop_Layout" folder="Checkout">
+<page name="Checkout" doc="Checkout form with order summary." title="Checkout — Git Pizza MxDev" url="checkout" layout="Storefront.Shop_Layout" folder="Checkout">
   <view ds="mf:Checkout_Get">
     <behavior load="nf:Checkout_Start(View=$currentObject)" event="gp-cart-changed" onevent="mf:Checkout_Refresh(View=$currentObject)"/>
     <div class="page" if="not(@HasItems)"><div class="panel panel-pad" style="max-width:560px;margin:40px auto;text-align:center"><i n="inventory_2" class="xl c-warn"/><h1 class="t-h2 mt-16">MANIFEST.LOCK is empty</h1><p class="c-muted">MANIFEST.LOCK is empty. Import a module first.</p><a class="btn btn-primary" on="page:Menu(Category='pizzas')" href="/p/menu/pizzas">git checkout menu</a></div></div>

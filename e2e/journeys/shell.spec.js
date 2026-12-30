@@ -1,6 +1,6 @@
 const { test, expect } = require('../support/shop');
 
-test('US-001 to US-012 frame: demo banner, navigation, titles and disabled checkout', async ({ page, shop }) => {
+test('US-001 US-002 US-004 US-012 US-073 frame: demo banner, navigation, titles and disabled checkout', async ({ page, shop }) => {
     await page.goto('/');
     await expect(page.getByText('Payments, kitchen and delivery are simulated.')).toBeVisible();
     await expect(shop.cartButton).toHaveAttribute('aria-label', /0 items/);
@@ -14,7 +14,7 @@ test('US-001 to US-012 frame: demo banner, navigation, titles and disabled check
     await expect(shop.toasts.first()).toBeVisible();
 });
 
-test('US-009 phone: tab bar instead of sidebar, nothing wider than the screen', async ({ page, shop }) => {
+test('US-003 US-011 phone: tab bar instead of sidebar, nothing wider than the screen', async ({ page, shop }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     for (const path of ['/', '/p/menu/pizzas', '/p/configure/root-pizza', '/p/track']) {
         await page.goto(path);
@@ -24,7 +24,7 @@ test('US-009 phone: tab bar instead of sidebar, nothing wider than the screen', 
     }
 });
 
-test('US-021 to US-024 home: figures, featured pizzas and add to cart', async ({ page, shop }) => {
+test('US-021 US-022 US-023 US-028 home: figures, featured pizzas and add to cart', async ({ page, shop }) => {
     await page.goto('/');
     await expect(page.locator('.g-kpi').first()).toBeVisible();
     await expect(page.getByText(/KITCHEN_LOAD/i).first()).toBeVisible();

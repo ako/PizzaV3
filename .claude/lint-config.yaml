@@ -15,6 +15,15 @@
 # System, remove it from this list (or delete this file).
 excludeModules:
   - System
+  # Marketplace and test modules: not ours to change.
+  - Administration
+  - Atlas_Core
+  - Atlas_Web_Content
+  - DataWidgets
+  - FeedbackModule
+  - NanoflowCommons
+  - WebActions
+  - MxTest
 
 # Per-rule overrides. Examples:
 #
@@ -28,4 +37,36 @@ excludeModules:
 #   QUAL004:            # orphaned elements: name prefixes of entry points
 #     options:
 #       entry_point_prefixes: [ACT_, SCH_, WS_, REST_, OData_]
-rules: {}
+# Each rule switched off below contradicts a decision of this project, or cannot see what the
+# finding is about. Rules that point at real work stay on.
+rules:
+  # Naming: documents are called Object_Verb (Cart_AddBuild, Order_Place) in every module, so all
+  # flows of one object stand together. Prefixes and suffixes per document type would say nothing
+  # the document type does not say already.
+  CUSTOM002:
+    enabled: false
+  CONV003:
+    enabled: false
+  CONV004:
+    enabled: false
+  CONV005:
+    enabled: false
+  # Entity defaults are used on purpose: a default holds for every way an object is created.
+  CONV002:
+    enabled: false
+  # The "empty" containers are icons, progress bars and map pins; the theme draws them.
+  MPR006:
+    enabled: false
+  # Forms have their own layout from the design system, measured against the prototype by e2e/visual.
+  MPR010:
+    enabled: false
+  # A failing Java action (locks, session row, seed files) must roll back the whole transaction.
+  CONV013:
+    enabled: false
+  # Catalog flags get their value from resources/seed through a Java action the rule cannot read.
+  MPR017:
+    enabled: false
+  # The simulation engine (Java action Engine_Start) calls these flows by name.
+  QUAL004:
+    options:
+      entry_point_prefixes: [Courier_, Demo_, Order_Advance, Traffic_Spawn, ServerError, Tracking_Link]

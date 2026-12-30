@@ -1,26 +1,35 @@
 mdl 1;
 -- Catalog: everything the store sells, plus the rules that price and check one configured product.
 CREATE MODULE IF NOT EXISTS Catalog;
+ALTER MODULE Catalog SET DOCUMENTATION 'The menu: products, pizza options, ingredients, allergens, coupons and delivery zones, and the pricing of a build.';
 CREATE OR MODIFY MODULE ROLE Catalog."Guest" DESCRIPTION 'Anonymous visitor: reads the published menu';
+CREATE OR MODIFY MODULE ROLE Catalog."Administrator" DESCRIPTION 'Technical account: may read the data for support, without contact data and secrets';
 
+/** The four categories of the menu, in the order of the tabs. */
 CREATE OR MODIFY ENUMERATION Catalog."MenuCategory" ( "PIZZAS" 'Pizzas', "SIDES" 'Sides & Dips', "DRINKS" 'Drinks', "DESSERTS" 'Desserts' );
+/** Pizza sizes; REGULAR is the only size of everything that is not a pizza. */
 CREATE OR MODIFY ENUMERATION Catalog."ItemSize" ( "SMALL" 'Small 10"', "MEDIUM" 'Medium 12"', "LARGE" 'Large 14"', "REGULAR" 'Regular' );
+/** How hot a product is. */
 CREATE OR MODIFY ENUMERATION Catalog."SpiceLevel" ( "NONE" 'None', "MILD" 'Mild', "MEDIUM" 'Medium', "HOT" 'Hot' );
+/** The groups of choices in the configurator. */
 CREATE OR MODIFY ENUMERATION Catalog."OptionGroup" ( "CRUST" 'Crust', "SAUCE" 'Sauce', "CHEESE" 'Cheese', "EXTRA" 'Extra topping' );
+/** How a surcharge depends on the size: flat, or a standard or premium amount per size. */
 CREATE OR MODIFY ENUMERATION Catalog."PriceClass" ( "FLAT" 'Flat', "STANDARD" 'Standard', "PREMIUM" 'Premium' );
+/** Only PUBLISHED products reach a visitor. */
 CREATE OR MODIFY ENUMERATION Catalog."ProductStatus" ( "DRAFT" 'Draft', "PUBLISHED" 'Published', "ARCHIVED" 'Archived' );
+/** What a coupon does to the price. */
 CREATE OR MODIFY ENUMERATION Catalog."CouponType" ( "PERCENT" 'Percentage', "FREE_DELIVERY" 'Free delivery' );
 
 /** One of the 14 EU allergens, in the order of the regulation. */
 CREATE OR MODIFY PERSISTENT ENTITY Catalog."Allergen" (
-  "Code": String(20) NOT NULL UNIQUE,
-  "Caption": String(60) NOT NULL,
+  "Code": String(20) NOT NULL ERROR MESSAGE 'Code is required.' UNIQUE ERROR MESSAGE 'Code is already in use.',
+  "Caption": String(60) NOT NULL ERROR MESSAGE 'Caption is required.',
   "SortOrder": Integer DEFAULT 0
 );
 /** Kitchen ingredient. AllergenCodes is a comma-delimited list with outer commas (",MILK,EGGS,"). */
 CREATE OR MODIFY PERSISTENT ENTITY Catalog."Ingredient" (
-  "Code": String(40) NOT NULL UNIQUE,
-  "Name": String(80) NOT NULL,
+  "Code": String(40) NOT NULL ERROR MESSAGE 'Code is required.' UNIQUE ERROR MESSAGE 'Code is already in use.',
+  "Name": String(80) NOT NULL ERROR MESSAGE 'Name is required.',
   "AllergenCodes": String(200) DEFAULT ',',
   "IsVegetarian": Boolean DEFAULT false,
   "IsVegan": Boolean DEFAULT false,
@@ -28,9 +37,9 @@ CREATE OR MODIFY PERSISTENT ENTITY Catalog."Ingredient" (
 );
 /** Something a guest can choose on a pizza: crust, sauce, cheese or extra topping. */
 CREATE OR MODIFY PERSISTENT ENTITY Catalog."PizzaOption" (
-  "Code": String(10) NOT NULL UNIQUE,
-  "OptionKey": String(40) NOT NULL,
-  "Name": String(80) NOT NULL,
+  "Code": String(10) NOT NULL ERROR MESSAGE 'Code is required.' UNIQUE ERROR MESSAGE 'Code is already in use.',
+  "OptionKey": String(40) NOT NULL ERROR MESSAGE 'OptionKey is required.',
+  "Name": String(80) NOT NULL ERROR MESSAGE 'Name is required.',
   "OptionGroup": Enumeration(Catalog."OptionGroup"),
   "Description": String(200),
   "VersionTag": String(40),
@@ -45,8 +54,8 @@ CREATE OR MODIFY PERSISTENT ENTITY Catalog."PizzaOption" (
 );
 /** Menu item. The attributes from IsOrderable on are derived from recipe and stock by Product_RefreshDerived. */
 CREATE OR MODIFY PERSISTENT ENTITY Catalog."Product" (
-  "Code": String(10) NOT NULL UNIQUE,
-  "Name": String(80) NOT NULL,
+  "Code": String(10) NOT NULL ERROR MESSAGE 'Code is required.' UNIQUE ERROR MESSAGE 'Code is already in use.',
+  "Name": String(80) NOT NULL ERROR MESSAGE 'Name is required.',
   "RealName": String(80),
   "ModuleKey": String(60) UNIQUE,
   "VersionTag": String(20),
@@ -93,8 +102,9 @@ CREATE OR MODIFY PERSISTENT ENTITY Catalog."Product" (
 ) INDEX ("Category", "SortOrder");
 /** One ingredient of a pizza's default recipe. */
 CREATE OR MODIFY PERSISTENT ENTITY Catalog."RecipeItem" ( "Position": Integer DEFAULT 0, "IsRemovable": Boolean DEFAULT false, "IsFinish": Boolean DEFAULT false );
+/** A discount code: a percentage off the subtotal or free delivery, with its period and conditions. */
 CREATE OR MODIFY PERSISTENT ENTITY Catalog."Coupon" (
-  "Code": String(30) NOT NULL UNIQUE,
+  "Code": String(30) NOT NULL ERROR MESSAGE 'Code is required.' UNIQUE ERROR MESSAGE 'Code is already in use.',
   "Description": String(200),
   "CouponType": Enumeration(Catalog."CouponType"),
   "PercentOff": Decimal DEFAULT 0,
@@ -105,8 +115,8 @@ CREATE OR MODIFY PERSISTENT ENTITY Catalog."Coupon" (
 );
 /** A ZIP code the store delivers to. */
 CREATE OR MODIFY PERSISTENT ENTITY Catalog."DeliveryZone" (
-  "Code": String(5) NOT NULL UNIQUE,
-  "Name": String(80) NOT NULL,
+  "Code": String(5) NOT NULL ERROR MESSAGE 'Code is required.' UNIQUE ERROR MESSAGE 'Code is already in use.',
+  "Name": String(80) NOT NULL ERROR MESSAGE 'Name is required.',
   "DistanceMiles": Decimal DEFAULT 0,
   "SortOrder": Integer DEFAULT 0,
   "IsActive": Boolean DEFAULT true
@@ -178,7 +188,17 @@ CREATE OR MODIFY NON-PERSISTENT ENTITY Catalog."PriceRow" (
   "Position": Integer DEFAULT 0, "Label": String(120), "Kind": String(20), "Amount": Decimal DEFAULT 0, "IsDefault": Boolean DEFAULT false, "AmountLabel": String(20)
 );
 
+/** Highest quantity of one configuration in the cart. */
 CREATE OR MODIFY CONSTANT Catalog."MaxQuantityPerLine" ( Type: Integer, DefaultValue: 10 );
 
 GRANT READ * ON ENTITY Catalog."Product" TO Catalog."Guest" WHERE [Status = 'PUBLISHED'];
 GRANT READ * ON ENTITY Catalog."PriceRow" TO Catalog."Guest";
+
+-- Read-only support access. Contact data, tokens and session keys are left out on purpose; everything changes through microflows only.
+GRANT READ * ON ENTITY Catalog."Allergen" TO Catalog."Administrator";
+GRANT READ * ON ENTITY Catalog."Coupon" TO Catalog."Administrator";
+GRANT READ * ON ENTITY Catalog."DeliveryZone" TO Catalog."Administrator";
+GRANT READ * ON ENTITY Catalog."Ingredient" TO Catalog."Administrator";
+GRANT READ * ON ENTITY Catalog."PizzaOption" TO Catalog."Administrator";
+GRANT READ * ON ENTITY Catalog."Product" TO Catalog."Administrator";
+GRANT READ * ON ENTITY Catalog."RecipeItem" TO Catalog."Administrator";

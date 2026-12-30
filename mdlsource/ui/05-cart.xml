@@ -1,6 +1,6 @@
 <ui>
 <!-- SCR-05 cart: drawer on desktop and tablet, full page on phones -->
-<page name="Cart" title="Cart — Git Pizza MxDev" layout="Storefront.Popup_Layout" folder="Cart">
+<page name="Cart" doc="Cart window." title="Cart — Git Pizza MxDev" layout="Storefront.Popup_Layout" folder="Cart">
   <div class="!g-popup">
     <view ds="mf:Cart_Get" name="dvCart">
       <behavior escape="nf:Cart_Dismiss(View=$currentObject)" trap="1"/>

@@ -68,7 +68,7 @@ test('US-136 five wrong lookups pause the search', async ({ page, shop }) => {
     }
 });
 
-test('US-134 US-135 tracking link opens the order in another browser; an altered link does not', async ({ page, shop, browser }) => {
+test('US-134 US-128 tracking link opens the order in another browser; an altered link does not', async ({ page, shop, browser }) => {
     const order = await shop.order({ type: 'PICKUP' });
     await shop.confirmed();
     const link = await page.locator('.g-linkbox').innerText();

@@ -2,6 +2,7 @@ mdl 1;
 -- The frame around every shop screen (EP-01): header, sidebar, footer, tab bar, notifications.
 
 
+/** Label, plain text and colour of an order status. */
 CREATE OR MODIFY MICROFLOW Storefront."Status_Describe" ($Status: Enumeration(Ordering."OrderStatus")) RETURNS Storefront."StatusLabel" AS $Label FOLDER 'Shell'
 BEGIN
   DECLARE $Dev String = if $Status = Ordering.OrderStatus.PAYMENT_PENDING then 'STAGED' else if $Status = Ordering.OrderStatus.READY_FOR_DISPATCH then 'DISPATCH_READY'
@@ -29,6 +30,7 @@ BEGIN
   RETURN $Shell;
 END;
 
+/** Fills header, banner, sidebar and footer. */
 CREATE OR MODIFY MICROFLOW Storefront."Shell_Fill" ($Shell: Storefront."ShellView") FOLDER 'Shell'
 BEGIN
   $Session = CALL MICROFLOW Ordering."Session_Get" ();

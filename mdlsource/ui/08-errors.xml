@@ -1,6 +1,6 @@
 <ui>
 <!-- Error pages outside the shop frame (SCR-40, SCR-41); the trace is fixed themed text (US-289) -->
-<page name="NotFound" title="Page not found — Git Pizza MxDev" url="not-found" layout="Storefront.Bare_Layout" folder="Errors" vars="$showAll: Boolean = false">
+<page name="NotFound" doc="Page for an address that does not exist." title="Page not found — Git Pizza MxDev" url="not-found" layout="Storefront.Bare_Layout" folder="Errors" vars="$showAll: Boolean = false">
   <behavior load="nf:ErrorPage_Load"/>
   <div class="grid-page">
   <div class="code-rain"/>
@@ -26,7 +26,7 @@
   </div>
 </page>
 
-<page name="ServerError" title="Unexpected error — Git Pizza MxDev" url="error" layout="Storefront.Bare_Layout" folder="Errors" vars="$showAll: Boolean = false">
+<page name="ServerError" doc="Page for an unexpected error, with an incident code." title="Unexpected error — Git Pizza MxDev" url="error" layout="Storefront.Bare_Layout" folder="Errors" vars="$showAll: Boolean = false">
   <behavior load="nf:ErrorPage_Load"/>
   <div class="grid-page">
   <div class="code-rain"/>

@@ -8,7 +8,7 @@ stale. `mxcli brain plan` counts them against the model.
 
 ## US-030 Allergen and nutrition info for pizzas (Must)
 
-Anchors: `@Storefront.ItemInfo` · id `012fdb` · 2026-12-29
+Anchors: `@Storefront.Item_Info` · id `012fdb` · 2026-12-29
 
 As a guest with a food allergy, I want to see a pizza's allergens, diet flags and calories before configuring it, so that I can choose safely. 4 acceptance criteria: mxbench stories page, US-030.
 
@@ -68,7 +68,7 @@ As a visitor watching the demo, I want a few live numbers about today's operatio
 
 ## US-029 Item info for sides, drinks and desserts (Must)
 
-Anchors: `@Storefront.ItemInfo` · id `8ebf6e` · 2026-12-29
+Anchors: `@Storefront.Item_Info` · id `8ebf6e` · 2026-12-29
 
 As a guest, I want to open the details of a side, drink or dessert, so that I can read its description, serving, allergens and calories before adding it. 6 acceptance criteria: mxbench stories page, US-029.
 

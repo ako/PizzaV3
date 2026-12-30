@@ -12,6 +12,9 @@ package simulation.actions;
 import com.mendix.systemwideinterfaces.core.IContext;
 import com.mendix.systemwideinterfaces.core.UserAction;
 
+/**
+ * The moment of the call. Unlike the current date and time token it is not the start of the transaction.
+ */
 public class Clock_Now extends UserAction<java.util.Date>
 {
 	public Clock_Now(IContext context)

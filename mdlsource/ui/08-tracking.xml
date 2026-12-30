@@ -1,6 +1,6 @@
 <ui>
 <!-- SCR-09 tracking -->
-<page name="Tracking" title="Track order — Git Pizza MxDev" url="track/{OrderLabel}" params="$OrderLabel: String" layout="Storefront.Shop_Layout" folder="Tracking">
+<page name="Tracking" doc="Live progress of one order." title="Track order — Git Pizza MxDev" url="track/{OrderLabel}" params="$OrderLabel: String" layout="Storefront.Shop_Layout" folder="Tracking">
   <view ds="mf:Track_Get(OrderLabel=$OrderLabel)">
     <behavior load="nf:Track_Start(View=$currentObject)" ms="3000" interval="nf:Track_Poll(View=$currentObject)" event="gp-refresh" onevent="mf:Track_Refresh(View=$currentObject)" escape="nf:Track_Dismiss(View=$currentObject)"/>
     <div class="page" if="@IsGone"><div class="panel panel-pad" style="max-width:640px;margin:40px auto"><h1 class="t-h2 c-error">ERROR 404 // DEPLOYMENT_NOT_FOUND</h1>
@@ -63,7 +63,7 @@
 </page>
 
 <!-- Personal tracking link: goes on to the order, or says that the link leads nowhere (US-134) -->
-<page name="Tracking_Link" title="Track order — Git Pizza MxDev" url="t/{Token}" params="$Token: String" layout="Storefront.Shop_Layout" folder="Tracking">
+<page name="Tracking_Link" doc="Opens an order with the secret link that was shared." title="Track order — Git Pizza MxDev" url="t/{Token}" params="$Token: String" layout="Storefront.Shop_Layout" folder="Tracking">
   <view ds="mf:Token_Open(Token=$Token)"><behavior load="nf:Token_Start(View=$currentObject)"/>
     <div class="page" if="@OrderLabel = empty or @OrderLabel = ''"><div class="panel panel-pad" style="max-width:640px;margin:40px auto"><h1 class="t-h2 c-error">ERROR 404 // DEPLOYMENT_NOT_FOUND</h1>
         <p class="t-body-long mt-8">This tracking link is invalid, or the order no longer exists (the demo may have been reset).</p>
@@ -73,7 +73,7 @@
 </page>
 
 <!-- SCR-10 lookup -->
-<page name="Track_Lookup" title="Find order — Git Pizza MxDev" url="track" layout="Storefront.Shop_Layout" folder="Tracking">
+<page name="Track_Lookup" doc="Find an order by number and e-mail address." title="Find order — Git Pizza MxDev" url="track" layout="Storefront.Shop_Layout" folder="Tracking">
   <view ds="mf:Lookup_Get">
     <div class="page"><div style="max-width:620px;margin:24px auto" class="lookup"><div class="t-micro c-muted">./track.log</div><h1 class="t-h1 c-primary mt-8">git log --grep</h1><p class="t-body-long">Find your order with its number and the email you used at checkout. You will find both in the confirmation.</p>
       <div class="notice error" role="alert" if="@ProblemText != empty and @ProblemText != ''"><i n="search_off"/><div><strong>{ProblemTitle}</strong> <span>{ProblemText}</span></div></div>
@@ -88,7 +88,7 @@
 </page>
 
 <!-- SCR-13 receipt -->
-<page name="Receipt" title="Receipt — Git Pizza MxDev" url="receipt/{OrderLabel}" params="$OrderLabel: String" layout="Storefront.Shop_Layout" folder="Tracking">
+<page name="Receipt" doc="Receipt of an order, made for printing as well." title="Receipt — Git Pizza MxDev" url="receipt/{OrderLabel}" params="$OrderLabel: String" layout="Storefront.Shop_Layout" folder="Tracking">
   <view ds="mf:Receipt_Get(OrderLabel=$OrderLabel)">
     <behavior load="nf:Receipt_Start(View=$currentObject)"/>
     <div class="page print-area" if="@IsFound">

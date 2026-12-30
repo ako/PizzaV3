@@ -1,5 +1,6 @@
 const base = require('playwright/test');
 const { execFileSync } = require('child_process');
+const { appendFileSync } = require('fs');
 
 const GUEST = { CONTACT_NAME: 'Taylor Brooks', CONTACT_EMAIL: 'taylor.brooks@example.com', CONTACT_PHONE: '4155550199' };
 const ADDRESS = { ADDRESS_LINE_1: '2290 Mission Street', ZIP_CODE: '94105' };
@@ -77,12 +78,17 @@ class Shop {
 
 /** Fails a test on script errors in the page and gives the session back at the end. */
 const test = base.test.extend({
-    shop: async ({ page }, use) => {
+    shop: async ({ page }, use, info) => {
         const problems = [];
+        const start = new Date().toISOString();
         page.on('pageerror', error => problems.push(String(error)));
         try {
             await use(new Shop(page));
         } finally {
+            // For 'mxcli report tests' and 'mxcli report performance', which match server spans with the time a journey took.
+            if (process.env.MXCLI_JOURNEY_LOG) {
+                appendFileSync(process.env.MXCLI_JOURNEY_LOG, JSON.stringify({ journey: info.title, step: 'journey', start, end: new Date().toISOString(), status: info.status === info.expectedStatus ? 'passed' : 'failed' }) + '\n');
+            }
             await signOut(page);
         }
         base.expect(problems, 'script errors in the page').toEqual([]);

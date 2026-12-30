@@ -1,5 +1,5 @@
 <ui>
-<snippet name="Menu_Content" folder="Menu" params="$View: Storefront.MenuView">
+<snippet name="Menu_Content" doc="The menu itself, shared by the category and the search page." folder="Menu" params="$View: Storefront.MenuView">
   <view ds="$View">
     <behavior event="gp-cart-changed" onevent="mf:Menu_RefreshCart(View=$currentObject)"/>
     <div class="menu-wrap">
@@ -71,17 +71,17 @@
   </view>
 </snippet>
 
-<page name="Menu" title="Menu — Git Pizza MxDev" url="menu/{Category}" params="$Category: String" layout="Storefront.Shop_Layout" folder="Menu">
+<page name="Menu" doc="Menu for one category." title="Menu — Git Pizza MxDev" url="menu/{Category}" params="$Category: String" layout="Storefront.Shop_Layout" folder="Menu">
   <div class="menu-root"><div class="menu-loading cards" role="status" aria-label="Loading menu"><div class="skeleton"/><div class="skeleton"/><div class="skeleton"/></div>
     <view ds="mf:Menu_Get(Category=$Category, Query='')"><use s="Menu_Content" View="$currentObject"/></view></div>
 </page>
-<page name="Menu_Results" title="Menu — Git Pizza MxDev" url="search/{Query}" params="$Query: String" layout="Storefront.Shop_Layout" folder="Menu">
+<page name="Menu_Results" doc="Menu with search results." title="Menu — Git Pizza MxDev" url="search/{Query}" params="$Query: String" layout="Storefront.Shop_Layout" folder="Menu">
   <div class="menu-root"><div class="menu-loading cards" role="status" aria-label="Loading menu"><div class="skeleton"/><div class="skeleton"/><div class="skeleton"/></div>
     <view ds="mf:Menu_Get(Category='', Query=$Query)"><use s="Menu_Content" View="$currentObject"/></view></div>
 </page>
 
 <!-- SCR-04 module.info: dialog, bottom sheet on phones -->
-<page name="Item_Info" title="Item info — Git Pizza MxDev" params="$Product: Catalog.Product" layout="Storefront.Popup_Layout" folder="Menu">
+<page name="Item_Info" doc="Window with details of an item that needs no configuration." title="Item info — Git Pizza MxDev" params="$Product: Catalog.Product" layout="Storefront.Popup_Layout" folder="Menu">
   <div class="!g-popup">
     <behavior escape="close" trap="1"/>
     <div class="scrim"><button class="!g-cover" on="close" label="Close item details"/></div>

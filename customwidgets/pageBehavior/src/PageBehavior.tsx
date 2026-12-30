@@ -49,6 +49,14 @@ export function PageBehavior(props: PageBehaviorContainerProps): ReactElement {
         return () => window.removeEventListener(name, handler);
     }, [props.eventName]);
 
+    const escapePending = useRef(false);
+    useEffect(() => {
+        if (escapePending.current && props.onEscape?.canExecute) {
+            escapePending.current = false;
+            run(props.onEscape);
+        }
+    }, [props.onEscape]);
+
     const handlesEscape = props.onEscape !== undefined;
     useEffect(() => {
         if (!handlesEscape) {
@@ -60,6 +68,8 @@ export function PageBehavior(props: PageBehaviorContainerProps): ReactElement {
             if (e.key === "Escape" && escapeStack[escapeStack.length - 1] === token) {
                 e.preventDefault();
                 e.stopPropagation();
+                // Pressed right after opening, the action may not be ready; it then runs as soon as it is.
+                escapePending.current = !latest.current.onEscape?.canExecute;
                 run(latest.current.onEscape);
             }
         };

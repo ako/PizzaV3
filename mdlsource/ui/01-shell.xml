@@ -1,10 +1,10 @@
 <ui>
 <!-- EP-01: the frame around every shop screen (SCR-16) -->
-<snippet name="Shell_Banner" folder="Shell">
+<snippet name="Shell_Banner" doc="Bar above the header while the connection is lost or the demo was reset." folder="Shell">
   <div class="demo-banner" role="note"><span class="txt"><strong>DEMO MODE //</strong> <span class="hide-phone">Payments, kitchen and delivery are simulated. No real orders, no real charges.</span><span class="only-phone">Simulated orders &amp; payments</span></span></div>
 </snippet>
 
-<snippet name="Shell_Top" folder="Shell">
+<snippet name="Shell_Top" doc="Header with navigation, search and cart." folder="Shell">
   <use s="Shell_Banner"/>
   <view ds="mf:Shell_Get">
     <behavior load="nf:Shell_Load(Shell=$currentObject)" event="gp-cart-changed" onevent="nf:Shell_CartChanged(Shell=$currentObject)"/>
@@ -26,7 +26,7 @@
   </view>
 </snippet>
 
-<snippet name="Shell_Sidebar" folder="Shell">
+<snippet name="Shell_Sidebar" doc="Side navigation on wide screens." folder="Shell">
   <view ds="mf:Shell_Get">
     <behavior event="gp-cart-changed" onevent="mf:Shell_Refresh(Shell=$currentObject)"/>
     <aside class="sidebar" aria-label="Project Explorer">
@@ -50,7 +50,7 @@
   </view>
 </snippet>
 
-<snippet name="Shell_Bottom" folder="Shell">
+<snippet name="Shell_Bottom" doc="Footer, and the tab bar on phones." folder="Shell">
   <view ds="mf:Shell_Get">
     <behavior event="gp-cart-changed" onevent="mf:Shell_Refresh(Shell=$currentObject)"/>
     <footer class="app-footer">
@@ -65,20 +65,20 @@
   </view>
 </snippet>
 
-<layout name="Shop_Layout" folder="Shell" type="Responsive" class="!gp-app has-bottom-nav">
+<layout name="Shop_Layout" doc="Layout of every page of the shop." folder="Shell" type="Responsive" class="!gp-app has-bottom-nav">
   <use s="Shell_Top"/>
   <div class="layout"><use s="Shell_Sidebar"/><main class="content"><placeholder/></main></div>
   <use s="Shell_Bottom"/>
 </layout>
-<layout name="Bare_Layout" folder="Shell" type="Responsive" class="!gp-app">
+<layout name="Bare_Layout" doc="Layout of the error pages: no navigation that could fail as well." folder="Shell" type="Responsive" class="!gp-app">
   <use s="Shell_Banner"/>
   <placeholder/>
 </layout>
-<layout name="Popup_Layout" folder="Shell" type="ModalPopup" class="!gp-popup-frame">
+<layout name="Popup_Layout" doc="Frame of all windows; the window itself is drawn by the page." folder="Shell" type="ModalPopup" class="!gp-popup-frame">
   <placeholder/>
 </layout>
 
-<page name="Allergen_Notice" title="Allergens" layout="Storefront.Popup_Layout" folder="Shell">
+<page name="Allergen_Notice" doc="Window with the allergen notice." title="Allergens" layout="Storefront.Popup_Layout" folder="Shell">
   <div class="!g-popup">
     <behavior escape="close" trap="1"/>
     <div class="scrim"><button class="!g-cover" on="close" label="Close"/></div>

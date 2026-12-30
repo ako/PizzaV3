@@ -19,7 +19,7 @@ test('US-066 to US-071 coupons: conditions, unknown and expired codes, discount'
     await expect(shop.drawer.locator('.g-drawer-foot')).toContainText('$18.27');
 });
 
-test('US-063 US-064 US-072 quantities, removing a line, emptying, and the cart survives a reload', async ({ page, shop }) => {
+test('US-063 US-064 US-065 US-072 quantities, removing a line, emptying, and the cart survives a reload', async ({ page, shop }) => {
     await shop.add('The Root Pizza', 'Binary BBQ');
     await expect(shop.cartButton).toHaveAttribute('aria-label', /2 items/);
     await page.reload();
@@ -39,7 +39,7 @@ test('US-063 US-064 US-072 quantities, removing a line, emptying, and the cart s
     await expect(shop.drawer).toContainText('MANIFEST.LOCK is empty');
 });
 
-test('US-073 an order needs more than drinks', async ({ page, shop }) => {
+test('US-089 an order needs more than drinks', async ({ page, shop }) => {
     await shop.add(['Mate Compiler Tonic', 'drinks']);
     await shop.openCart();
     await expect(shop.drawer).toContainText("Drinks-only orders can't be deployed.");

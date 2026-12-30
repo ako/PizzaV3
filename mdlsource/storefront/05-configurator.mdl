@@ -131,6 +131,7 @@ BEGIN
   RETURN $Choices;
 END;
 
+/** The price build-up beside the configurator. */
 CREATE OR MODIFY MICROFLOW Storefront."Conf_ListPrices" ($View: Storefront."ConfView") RETURNS LIST OF Catalog."PriceRow" AS $Rows FOLDER 'Configurator'
 BEGIN
   $Build = CALL MICROFLOW Storefront."Conf_ToBuild" (View = $View);
@@ -163,6 +164,7 @@ CREATE OR MODIFY MICROFLOW Storefront."Conf_Choose" ($View: Storefront."ConfView
 BEGIN
   $Choices = CALL MICROFLOW Storefront."Conf_ListOptions" (View = $View, Group = $Choice/ChoiceGroup);
   $Allowed = FIND $Choices WHERE $currentObject/Code = $Choice/Code and not($currentObject/IsDisabled);
+  @caption 'Not allowed?'
   IF $Allowed = empty or ($Choice/ChoiceGroup = 'CRUST' and $View/IsCrustFixed) THEN
     RETURN;
   END IF;
@@ -191,6 +193,7 @@ BEGIN
   CALL MICROFLOW Storefront."Conf_Refresh" (View = $View);
 END;
 
+/** Recalculates the build in the configurator and everything shown about it. */
 CREATE OR MODIFY MICROFLOW Storefront."Conf_Refresh" ($View: Storefront."ConfView") FOLDER 'Configurator'
 BEGIN
   $Build = CALL MICROFLOW Storefront."Conf_ToBuild" (View = $View);

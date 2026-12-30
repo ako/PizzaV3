@@ -1,16 +1,17 @@
 mdl 1;
 -- Guest session, cart, coupons and totals (EP-04, BR-PRICE-04 to 11).
 
-/** The session of the current visitor; created at the first visit. */
+/** The session of the current visitor; created at the first visit. Work without a user, such as a unit test, shares one session named background. */
 CREATE OR MODIFY MICROFLOW Ordering."Session_Get" () RETURNS Ordering."GuestSession" AS $Session FOLDER 'Session'
 BEGIN
-  RETRIEVE $Existing FROM Ordering."GuestSession" WHERE UserName = $currentUser/Name FIRST;
+  DECLARE $UserName String = if $currentUser = empty then 'background' else $currentUser/Name;
+  RETRIEVE $Existing FROM Ordering."GuestSession" WHERE UserName = $UserName FIRST;
   IF $Existing != empty THEN
     RETURN $Existing;
   END IF;
   $Key = CALL JAVA ACTION Ordering."Hex_Random" (Length = 16);
-  CALL JAVA ACTION Ordering."Session_Ensure" (UserName = $currentUser/Name, SessionKey = $Key);
-  RETRIEVE $Session FROM Ordering."GuestSession" WHERE UserName = $currentUser/Name FIRST;
+  CALL JAVA ACTION Ordering."Session_Ensure" (UserName = $UserName, SessionKey = $Key);
+  RETRIEVE $Session FROM Ordering."GuestSession" WHERE UserName = $UserName FIRST;
   RETURN $Session;
 END;
 
@@ -37,12 +38,16 @@ END;
 CREATE OR MODIFY MICROFLOW Ordering."Cart_Refresh" ($Session: Ordering."GuestSession") FOLDER 'Cart'
 BEGIN
   RETRIEVE $Lines FROM Ordering."CartLine" WHERE Ordering.CartLine_GuestSession = $Session SORT BY LineNo ASC;
+  $Changed = CREATE LIST OF Ordering."CartLine";
   LOOP $Line IN $Lines BEGIN
     $Build = CALL MICROFLOW Ordering."CartLine_ToBuild" (CartLine = $Line);
+    @caption 'Anything changed?'
     IF $Build/IsAvailable != $Line/IsAvailable or ($Build/IsAvailable and $Build/UnitPrice != $Line/UnitPrice) THEN
-      CHANGE $Line ("IsAvailable" = $Build/IsAvailable, "UnitPrice" = $Build/UnitPrice, "LineTotal" = $Build/UnitPrice * $Line/Quantity) COMMIT;
+      CHANGE $Line ("IsAvailable" = $Build/IsAvailable, "UnitPrice" = $Build/UnitPrice, "LineTotal" = $Build/UnitPrice * $Line/Quantity);
+      ADD $Line TO $Changed;
     END IF;
   END LOOP;
+  COMMIT $Changed;
 END;
 
 /** Adds a build to the cart or writes it back to the edited line. Equal configurations share one line, at most 10 per line and 30 per cart. */
@@ -98,6 +103,7 @@ BEGIN
     RETURN false;
   END IF;
   DECLARE $Quantity Integer = $Line/Quantity + $Step;
+  @caption 'Out of range?'
   IF $Quantity < 1 or $Quantity > @Catalog.MaxQuantityPerLine or ($Step > 0 and $InCart + $Step > @Ordering.MaxItemsPerOrder) THEN
     RETURN false;
   END IF;
@@ -156,6 +162,7 @@ BEGIN
   DECLARE $IsDelivery Boolean = $OrderType = Ordering.OrderType.DELIVERY;
   IF trim($CouponCode) != '' THEN
     $Coupon = CALL MICROFLOW Ordering."Coupon_Check" (Code = $CouponCode, OrderType = $OrderType, Totals = $Totals);
+    @caption 'Percentage?'
     IF $Totals/CouponState = Ordering.CouponState.APPLIED and $Coupon/CouponType = Catalog.CouponType.PERCENT THEN
       DECLARE $Raw Decimal = round($Totals/Subtotal * $Coupon/PercentOff div 100, 2);
       CHANGE $Totals ("Discount" = if $Coupon/MaxDiscount != empty and $Raw > $Coupon/MaxDiscount then $Coupon/MaxDiscount else $Raw);
@@ -196,6 +203,7 @@ BEGIN
   END IF;
   $Totals = CALL MICROFLOW Ordering."Cart_CalculateTotals" (Session = $Session, TipPercent = 0);
   $Coupon = CALL MICROFLOW Ordering."Coupon_Check" (Code = $Code, OrderType = $Session/OrderType, Totals = $Totals);
+  @caption 'Unknown code?'
   IF $Totals/CouponState = Ordering.CouponState.INVALID THEN
     RETURN $Totals/CouponMessage;
   END IF;

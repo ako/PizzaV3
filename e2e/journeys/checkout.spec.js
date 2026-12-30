@@ -21,7 +21,7 @@ test('US-083 delivery zones and switching to pickup', async ({ page, shop }) => 
     await expect(page.locator('.g-co')).not.toContainText('OUTSIDE_ZONE');
 });
 
-test('US-084 US-284 field messages, focus on the first error, and correcting them', async ({ page, shop }) => {
+test('US-085 US-284 field messages, focus on the first error, and correcting them', async ({ page, shop }) => {
     await shop.add('Quad-Core');
     await shop.checkout();
     await shop.fill({ ADDRESS_LINE_1: '   ', STATE: 'c1', CONTACT_EMAIL: 'taylor@', CONTACT_PHONE: '555-01' });
@@ -39,7 +39,7 @@ test('US-084 US-284 field messages, focus on the first error, and correcting the
     await expect(shop.field('CONTACT_NAME').locator('input')).toHaveValue('Taylor Brooks');
 });
 
-test('US-097 US-288 a double click places exactly one order', async ({ page, shop }) => {
+test('US-091 US-288 a double click places exactly one order', async ({ page, shop }) => {
     await shop.add('Quad-Core');
     await shop.checkout();
     await shop.choose('PICKUP');
@@ -47,5 +47,7 @@ test('US-097 US-288 a double click places exactly one order', async ({ page, sho
     await shop.fill({ ...GUEST, CONTACT_EMAIL: email });
     await shop.execute.dblclick();
     await shop.confirmed();
+    await page.waitForTimeout(1500); // a second sheet would open its confirmation a moment later
+    await expect(page.locator('.g-hashbox')).toHaveCount(1);
     expect(sql(`select count(*) from ordering$customerorder where contactemail='${email}'`)).toBe('1');
 });

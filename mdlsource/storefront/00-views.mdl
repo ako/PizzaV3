@@ -2,6 +2,7 @@ mdl 1;
 -- View objects of the shop: what the pages show, prepared by microflows. None of them is stored.
 
 CREATE MODULE IF NOT EXISTS Storefront;
+ALTER MODULE Storefront SET DOCUMENTATION 'The shop as a visitor sees it: pages, the view objects they show and the actions behind their buttons.';
 CREATE OR MODIFY MODULE ROLE Storefront."Guest" DESCRIPTION 'Anonymous visitor of the shop';
 
 /** What the frame shows; only counts and the number of the visitor's own last order. */
@@ -50,6 +51,7 @@ CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."ItemView" (
   "AllergenHtml": String(2000), "AllergenTitle": String(60)
 );
 
+/** What the page for an unexpected error shows: the code to mention to support. */
 CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."ErrorView" ( "IncidentCode": String(30), "TrackHref": String(60) );
 
 /** The configurator: the choices, and everything the page shows about them as text. */
@@ -138,10 +140,12 @@ CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."ReceiptView" (
   "AddressText": String(200), "CityText": String(100), "DeliveryNotes": String(140), "CourierText": String(80), "ContactPhone": String(20)
 );
 
+/** One ordered line on a receipt. */
 CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."ReceiptRow" (
   "ProductName": String(80), "SubText": String(160), "ChoicesHtml": String(4000), "Modifiers": String(1000), "AllergenText": String(400), "Quantity": Integer DEFAULT 1, "UnitPriceLabel": String(20), "LineTotalLabel": String(20)
 );
 
+/** One row of the status history on a receipt. */
 CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."HistoryRow" ( "TimeLabel": String(8), "StatusLabel": String(20), "StatusText": String(40), "StatusClass": String(20) );
 
 /** The lookup form, also used for tracking links that lead nowhere. */

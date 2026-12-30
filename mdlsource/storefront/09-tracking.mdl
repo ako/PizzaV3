@@ -102,6 +102,7 @@ BEGIN
   DECLARE $Status Enumeration(Ordering."OrderStatus") = $Order/OrderStatus;
   DECLARE $Done String = ' at ' + $View/Time5 + '. Enjoy your build!';
   CHANGE $View ("Banner" = '', "BannerTitle" = '', "BannerText" = '');
+  @caption 'Payment pending?'
   IF $Status = Ordering.OrderStatus.PAYMENT_PENDING THEN
     CHANGE $View ("Banner" = 'WAIT', "BannerTitle" = 'STAGED // Processing payment…', "BannerText" = 'The pipeline starts as soon as the simulated payment is confirmed.');
   ELSIF $Status = Ordering.OrderStatus.PAYMENT_FAILED THEN
@@ -238,6 +239,7 @@ BEGIN
   RETURN $View;
 END;
 
+/** Fills the amounts of a receipt. */
 CREATE OR MODIFY MICROFLOW Storefront."Receipt_FillAmounts" ($View: Storefront."ReceiptView", $Order: Ordering."CustomerOrder") FOLDER 'Receipt'
 BEGIN
   $Subtotal = CALL MICROFLOW Catalog."Money_Format" (Amount = $Order/Subtotal);
@@ -252,6 +254,7 @@ BEGIN
     "TaxLabel" = $Tax, "TipTitle" = 'COURIER_TIP (' + toString($Order/TipPercent) + '%)', "TipLabel" = $Tip, "TotalLabel" = $Total);
 END;
 
+/** Fills the payment and refund lines of a receipt. */
 CREATE OR MODIFY MICROFLOW Storefront."Receipt_FillPayment" ($View: Storefront."ReceiptView", $Order: Ordering."CustomerOrder") FOLDER 'Receipt'
 BEGIN
   DECLARE $Paid String = '';
@@ -356,6 +359,7 @@ BEGIN
   CHANGE $View ("OrderLabel" = '', "ProblemTitle" = '', "ProblemText" = '',
     "NumberError" = if $Number = '' then 'ORDER_NUMBER is required' else if not(isMatch(toUpperCase($Number), '(MX-?)?[0-9]{1,9}')) then 'ORDER_NUMBER must look like MX-1048.' else '',
     "EmailError" = if $Email = '' then 'CONTACT_EMAIL is required' else if not(isMatch($Email, '[^@\s]+@[^@\s]+\.[^@\s.]{2,}')) then 'Enter a valid email address, e.g. name@example.com' else '');
+  @caption 'Complete?'
   IF $View/NumberError = '' and $View/EmailError = '' THEN
     $Session = CALL MICROFLOW Ordering."Session_Get" ();
     $IsBlocked = CALL MICROFLOW Storefront."Lookup_IsBlocked" (Session = $Session);
@@ -376,6 +380,7 @@ BEGIN
   IF $Session/LookupBlockedUntil = empty THEN
     RETURN false;
   END IF;
+  @caption 'Blocked?'
   IF $Session/LookupBlockedUntil > [%CurrentDateTime%] THEN
     RETURN true;
   END IF;

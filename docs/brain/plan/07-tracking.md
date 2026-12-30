@@ -14,13 +14,13 @@ As a guest, I want to see the courier moving towards me on a map, so that delive
 
 ## US-135 `./track.log` navigation target (Must)
 
-Anchors: `@Storefront.Shell` · id `33f33b` · 2026-12-29
+Anchors: `@Storefront.Track_Open` · id `33f33b` · 2026-12-29
 
 As a guest, I want the "track" navigation item to take me straight to the most relevant order, so that I need no extra clicks. 2 acceptance criteria: mxbench stories page, US-135.
 
 ## US-133 Look up an order by number and email (Must)
 
-Anchors: `@Storefront.TrackLookup` · id `371c80` · 2026-12-29
+Anchors: `@Storefront.Track_Lookup` · id `371c80` · 2026-12-29
 
 As a guest who lost the tracking link, I want to find my order with its number and my email, so that I can still track it. 4 acceptance criteria: mxbench stories page, US-133.
 
@@ -104,6 +104,6 @@ As a developer-customer, I want to watch my order's log like a build log, so tha
 
 ## US-136 Lookup abuse protection (Should)
 
-Anchors: `@Storefront.TrackLookup` · id `fadaca` · 2026-12-29
+Anchors: `@Storefront.Lookup_IsBlocked` · id `fadaca` · 2026-12-29
 
 As the store, I want repeated failed lookups to be slowed down, so that nobody can guess other people's orders. 2 acceptance criteria: mxbench stories page, US-136.

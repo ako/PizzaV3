@@ -1,29 +1,44 @@
 mdl 1;
 -- Ordering: guest session, cart, checkout, orders with their snapshots, payment attempts and audit trail.
 CREATE MODULE IF NOT EXISTS Ordering;
+ALTER MODULE Ordering SET DOCUMENTATION 'Guest sessions, cart, checkout, orders with their payments and audit trail. Knows nothing of screens or of the simulated kitchen.';
 CREATE OR MODIFY MODULE ROLE Ordering."Guest" DESCRIPTION 'Anonymous visitor: works with the own cart and orders through microflows only';
+CREATE OR MODIFY MODULE ROLE Ordering."Administrator" DESCRIPTION 'Technical account: may read the data for support, without contact data and secrets';
 
+/** Delivery to an address or pickup at the counter. */
 CREATE OR MODIFY ENUMERATION Ordering."OrderType" ( "DELIVERY" 'Delivery', "PICKUP" 'Pickup' );
+/** Placed by a visitor or by the traffic generator. */
 CREATE OR MODIFY ENUMERATION Ordering."OrderSource" ( "GUEST" 'Guest', "SIMULATOR" 'Simulator' );
+/** The steps of an order from payment to delivery or pickup. */
 CREATE OR MODIFY ENUMERATION Ordering."OrderStatus" (
   "PAYMENT_PENDING" 'Awaiting payment', "PAYMENT_FAILED" 'Payment failed', "QUEUED" 'Order received', "BAKING" 'In the oven',
   "QA_CHECK" 'Quality check & packing', "READY_FOR_DISPATCH" 'Waiting for courier', "READY_FOR_PICKUP" 'Ready for pickup',
   "OUT_FOR_DELIVERY" 'On the way', "DELIVERED" 'Delivered', "PICKED_UP" 'Picked up', "CANCELLED" 'Cancelled' );
+/** Whether an order is paid or refunded. */
 CREATE OR MODIFY ENUMERATION Ordering."PaymentStatus" ( "UNPAID" 'Unpaid', "PAID" 'Paid', "REFUNDED" 'Refunded' );
+/** Simulated payment methods; no real payment data is ever asked. */
 CREATE OR MODIFY ENUMERATION Ordering."PaymentMethod" ( "CARD" 'Card', "APPLE_PAY" 'Apple Pay', "GOOGLE_PAY" 'Google Pay' );
+/** Test cards with a fixed outcome: 4242 and 4444 succeed, 0002 is declined, 9995 has no funds, 0005 times out. */
 CREATE OR MODIFY ENUMERATION Ordering."TestCard" (
   "VISA_4242" 'Visa •••• 4242', "MASTERCARD_4444" 'Mastercard •••• 4444', "VISA_0002" 'Visa •••• 0002', "VISA_9995" 'Visa •••• 9995', "AMEX_0005" 'Amex •••• 0005' );
+/** State of one payment attempt. */
 CREATE OR MODIFY ENUMERATION Ordering."AttemptStatus" ( "PROCESSING" 'Processing', "SUCCEEDED" 'Succeeded', "FAILED" 'Failed', "REFUNDED" 'Refunded' );
+/** Why the simulated gateway refused a payment. */
 CREATE OR MODIFY ENUMERATION Ordering."FailureCode" ( "DECLINED" 'Card declined by issuer', "INSUFFICIENT_FUNDS" 'Insufficient funds', "GATEWAY_TIMEOUT" 'Payment gateway timed out' );
+/** Who caused a status change. */
 CREATE OR MODIFY ENUMERATION Ordering."ActorType" ( "GUEST" 'Guest', "SIMULATOR" 'Simulator', "SYSTEM" 'System', "STORE" 'Store' );
+/** Why no delivery fee is charged. */
 CREATE OR MODIFY ENUMERATION Ordering."FeeWaiver" ( "NONE" 'None', "THRESHOLD" 'Free from the threshold', "COUPON" 'Coupon' );
+/** Whether the coupon code of a cart exists and whether its conditions are met now. */
 CREATE OR MODIFY ENUMERATION Ordering."CouponState" ( "NONE" 'None', "INVALID" 'Invalid', "NOT_APPLIED" 'Not applied', "APPLIED" 'Applied' );
+/** Tone of a log line; decides its colour. */
 CREATE OR MODIFY ENUMERATION Ordering."LogTone" ( "INFO" 'Info', "SUCCESS" 'Success', "WARNING" 'Warning', "ERROR" 'Error', "KITCHEN" 'Kitchen', "QUALITY" 'Quality' );
+/** What came of adding something to the cart. */
 CREATE OR MODIFY ENUMERATION Ordering."CartOutcome" ( "ADDED" 'Added', "UPDATED" 'Updated', "LINE_LIMIT" 'Line limit', "CART_LIMIT" 'Cart limit', "UNAVAILABLE" 'Unavailable' );
 
 /** One browser session of an anonymous visitor. UserName is the name of the anonymous user Mendix created for it. */
 CREATE OR MODIFY PERSISTENT ENTITY Ordering."GuestSession" (
-  "UserName": String(100) NOT NULL UNIQUE,
+  "UserName": String(100) NOT NULL ERROR MESSAGE 'UserName is required.' UNIQUE ERROR MESSAGE 'UserName is already in use.',
   "SessionKey": String(16),
   "StartedAt": DateTime,
   "OrderType": Enumeration(Ordering."OrderType") DEFAULT 'DELIVERY',
@@ -31,12 +46,12 @@ CREATE OR MODIFY PERSISTENT ENTITY Ordering."GuestSession" (
   "LookupFailures": Integer DEFAULT 0,
   "FirstFailureAt": DateTime,
   "LookupBlockedUntil": DateTime
-);
+) INDEX ("StartedAt");
 /** One configuration in the cart. The attributes from ProductName on are derived from the catalog by CartLine_Refresh. */
 CREATE OR MODIFY PERSISTENT ENTITY Ordering."CartLine" (
   "LineNo": Integer DEFAULT 0,
   "Quantity": Integer DEFAULT 1,
-  "ProductCode": String(10) NOT NULL,
+  "ProductCode": String(10) NOT NULL ERROR MESSAGE 'ProductCode is required.',
   "Size": Enumeration(Catalog."ItemSize"),
   "CrustCode": String(10),
   "SauceCode": String(10),
@@ -67,10 +82,10 @@ CREATE OR MODIFY PERSISTENT ENTITY Ordering."OrderCounter" ( "LastNumber": Integ
 
 /** An order with everything it needs to be shown later: amounts, contact, oven and courier are snapshots. */
 CREATE OR MODIFY PERSISTENT ENTITY Ordering."CustomerOrder" (
-  "OrderNumber": Integer NOT NULL UNIQUE,
+  "OrderNumber": Integer NOT NULL ERROR MESSAGE 'OrderNumber is required.' UNIQUE ERROR MESSAGE 'OrderNumber is already in use.',
   "OrderLabel": String(12),
   "CommitHash": String(7),
-  "TrackingToken": String(32) NOT NULL UNIQUE,
+  "TrackingToken": String(32) NOT NULL ERROR MESSAGE 'TrackingToken is required.' UNIQUE ERROR MESSAGE 'TrackingToken is already in use.',
   "SubmitToken": String(32),
   "OrderSource": Enumeration(Ordering."OrderSource") DEFAULT 'GUEST',
   "OrderType": Enumeration(Ordering."OrderType") DEFAULT 'DELIVERY',
@@ -125,7 +140,8 @@ CREATE OR MODIFY PERSISTENT ENTITY Ordering."CustomerOrder" (
   "CourierName": String(60),
   "CourierVehicle": String(20),
   "CourierPlate": String(20)
-) INDEX ("IsOpen", "OrderStatus", "QueuedAt") INDEX ("OrderStatus", "CompletedAt") INDEX ("OrderSource", "IsOpen");
+) INDEX ("SubmitToken") INDEX ("IsOpen", "OrderStatus", "QueuedAt") INDEX ("OrderStatus", "CompletedAt") INDEX ("OrderSource", "IsOpen");
+/** One line of an order: a snapshot of the cart line at the moment of ordering. */
 CREATE OR MODIFY PERSISTENT ENTITY Ordering."OrderLine" (
   "LineNo": Integer DEFAULT 0,
   "ProductCode": String(10),
@@ -142,6 +158,7 @@ CREATE OR MODIFY PERSISTENT ENTITY Ordering."OrderLine" (
 CREATE OR MODIFY PERSISTENT ENTITY Ordering."OrderLineModifier" (
   "Position": Integer DEFAULT 0, "Kind": String(20), "Label": String(120), "Amount": Decimal DEFAULT 0, "IsDefault": Boolean DEFAULT false
 );
+/** One try to pay an order, at most three per order. */
 CREATE OR MODIFY PERSISTENT ENTITY Ordering."PaymentAttempt" (
   "AttemptNo": Integer DEFAULT 1,
   "PaymentMethod": Enumeration(Ordering."PaymentMethod"),
@@ -237,14 +254,35 @@ CREATE OR MODIFY NON-PERSISTENT ENTITY Ordering."Totals" (
 /** Result of adding a build to the cart. */
 CREATE OR MODIFY NON-PERSISTENT ENTITY Ordering."CartResult" ( "Outcome": Enumeration(Ordering."CartOutcome"), "Quantity": Integer DEFAULT 0 );
 
+/** Sales tax over the discounted subtotal, in percent. */
 CREATE OR MODIFY CONSTANT Ordering."TaxRatePercent" ( Type: Decimal, DefaultValue: 8.625 );
+/** Delivery fee in dollars below the free delivery threshold. */
 CREATE OR MODIFY CONSTANT Ordering."DeliveryFee" ( Type: Decimal, DefaultValue: 3.99 );
+/** Subtotal in dollars from which delivery is free. */
 CREATE OR MODIFY CONSTANT Ordering."FreeDeliveryFrom" ( Type: Decimal, DefaultValue: 40 );
+/** Lowest subtotal in dollars for a delivery. */
 CREATE OR MODIFY CONSTANT Ordering."DeliveryMinimum" ( Type: Decimal, DefaultValue: 15 );
+/** Highest number of items in one order. */
 CREATE OR MODIFY CONSTANT Ordering."MaxItemsPerOrder" ( Type: Integer, DefaultValue: 30 );
+/** Failed payments after which an order is cancelled. */
 CREATE OR MODIFY CONSTANT Ordering."MaxPaymentAttempts" ( Type: Integer, DefaultValue: 3 );
+/** Failed order lookups after which a session has to wait. */
 CREATE OR MODIFY CONSTANT Ordering."MaxLookupFailures" ( Type: Integer, DefaultValue: 5 );
+/** Minutes in which failed lookups are counted, and how long a session then waits. */
 CREATE OR MODIFY CONSTANT Ordering."LookupWindowMinutes" ( Type: Integer, DefaultValue: 10 );
 
 GRANT READ *,
   WRITE ("ContactName", "ContactEmail", "ContactPhone", "AddressLine1", "AddressLine2", "City", "StateCode", "ZipCode", "DeliveryNotes") ON ENTITY Ordering."Checkout" TO Ordering."Guest";
+
+-- Read-only support access. Contact data, tokens and session keys are left out on purpose; everything changes through microflows only.
+GRANT READ ("StartedAt", "OrderType", "CouponCode", "LookupFailures", "LookupBlockedUntil") ON ENTITY Ordering."GuestSession" TO Ordering."Administrator";
+GRANT READ * ON ENTITY Ordering."CartLine" TO Ordering."Administrator";
+GRANT READ ("TipPercent", "PaymentMethod", "TestCard") ON ENTITY Ordering."CheckoutDraft" TO Ordering."Administrator";
+GRANT READ * ON ENTITY Ordering."OrderCounter" TO Ordering."Administrator";
+GRANT READ ("OrderNumber", "OrderLabel", "CommitHash", "OrderSource", "OrderType", "OrderStatus", "PaymentStatus", "IsOpen", "StatusSince", "PlacedAt", "PaidAt", "QueuedAt", "BakingAt", "PulledAt", "ReadyAt", "CourierAssignedAt", "HandedOverAt", "CompletedAt", "CancelledAt", "CancelledBy", "CancelReason", "LastStage", "City", "StateCode", "ZipCode", "ZoneName", "DistanceMiles", "Subtotal", "Discount", "CouponCode", "DeliveryFee", "FeeWaiver", "Tax", "TipPercent", "Tip", "Total", "ItemCount", "SliceCount", "AttemptCount", "PaymentLabel", "TransactionId", "RefundId", "RefundedAt", "OvenCode", "OvenName", "CourierCode", "CourierHandle", "CourierName", "CourierVehicle", "CourierPlate") ON ENTITY Ordering."CustomerOrder" TO Ordering."Administrator";
+GRANT READ * ON ENTITY Ordering."OrderLine" TO Ordering."Administrator";
+GRANT READ * ON ENTITY Ordering."OrderLineModifier" TO Ordering."Administrator";
+GRANT READ * ON ENTITY Ordering."PaymentAttempt" TO Ordering."Administrator";
+GRANT READ * ON ENTITY Ordering."StatusChange" TO Ordering."Administrator";
+GRANT READ * ON ENTITY Ordering."LogLine" TO Ordering."Administrator";
+GRANT READ * ON ENTITY Ordering."OrderAccess" TO Ordering."Administrator";

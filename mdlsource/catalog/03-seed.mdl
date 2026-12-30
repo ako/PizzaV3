@@ -63,8 +63,8 @@ private static String toMendixText(IMendixObjectMember<?> member, String text) {
 }
 $$;
 
-/** Replaces the whole catalog by the seed data (BR-DEMO-03a). */
-CREATE OR MODIFY MICROFLOW Catalog."Seed_Load" () FOLDER 'Setup'
+/** Removes the whole catalog, recipes and options first. */
+CREATE OR MODIFY MICROFLOW Catalog."Seed_Clear" () FOLDER 'Setup'
 BEGIN
   RETRIEVE $OldRecipe FROM Catalog."RecipeItem";
   DELETE $OldRecipe;
@@ -80,6 +80,11 @@ BEGIN
   DELETE $OldCoupons;
   RETRIEVE $OldZones FROM Catalog."DeliveryZone";
   DELETE $OldZones;
+END;
+
+/** Creates the catalog from the seed files. The order matters: a file may refer to objects of an earlier one. */
+CREATE OR MODIFY MICROFLOW Catalog."Seed_Import" () FOLDER 'Setup'
+BEGIN
   $Allergens = CALL JAVA ACTION Catalog."SeedFile_Read" (FileName = 'allergens.json', EntityType = Catalog."Allergen");
   COMMIT $Allergens;
   $Ingredients = CALL JAVA ACTION Catalog."SeedFile_Read" (FileName = 'ingredients.json', EntityType = Catalog."Ingredient");
@@ -94,5 +99,12 @@ BEGIN
   COMMIT $Coupons;
   $Zones = CALL JAVA ACTION Catalog."SeedFile_Read" (FileName = 'zones.json', EntityType = Catalog."DeliveryZone");
   COMMIT $Zones;
+END;
+
+/** Replaces the whole catalog by the seed data (BR-DEMO-03a). */
+CREATE OR MODIFY MICROFLOW Catalog."Seed_Load" () FOLDER 'Setup'
+BEGIN
+  CALL MICROFLOW Catalog."Seed_Clear" ();
+  CALL MICROFLOW Catalog."Seed_Import" ();
   CALL MICROFLOW Catalog."Products_RefreshDerived" ();
 END;

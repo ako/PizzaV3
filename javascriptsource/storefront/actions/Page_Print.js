@@ -11,6 +11,7 @@ import { Big } from "big.js";
 // END EXTRA CODE
 
 /**
+ * Opens the print dialog of the browser.
  * @returns {Promise.<boolean>}
  */
 export async function Page_Print() {

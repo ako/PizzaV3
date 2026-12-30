@@ -2,7 +2,10 @@ mdl 1;
 -- Small platform helpers that Mendix expressions do not offer.
 
 /** Random lower-case hexadecimal text from a secure source, for hashes, tokens and simulated transaction ids. */
-CREATE OR MODIFY JAVA ACTION Ordering."Hex_Random" FOLDER 'Tools' ( Length: Integer NOT NULL ) RETURNS String
+CREATE OR MODIFY JAVA ACTION Ordering."Hex_Random" FOLDER 'Tools' (
+  /** Number of characters. */
+  Length: Integer NOT NULL
+) RETURNS String
 AS $$
 StringBuilder text = new StringBuilder();
 while (text.length() < Length) {
@@ -15,7 +18,12 @@ private static final java.security.SecureRandom RANDOM = new java.security.Secur
 $$;
 
 /** Formats a moment in the time zone of the store (America/Los_Angeles), whatever the time zone of the visitor. */
-CREATE OR MODIFY JAVA ACTION Ordering."StoreTime_Format" FOLDER 'Tools' ( Moment: DateTime, Pattern: String NOT NULL ) RETURNS String
+CREATE OR MODIFY JAVA ACTION Ordering."StoreTime_Format" FOLDER 'Tools' (
+  /** Moment to write; empty gives an empty text. */
+  Moment: DateTime,
+  /** Pattern of java.time.format.DateTimeFormatter. */
+  Pattern: String NOT NULL
+) RETURNS String
 AS $$
 if (Moment == null) {
 	return "";
@@ -30,7 +38,12 @@ return java.util.Date.from(java.time.LocalDate.now(java.time.ZoneId.of("America/
 $$;
 
 /** Takes a row lock on the object until the current transaction ends, so that two actions on it run one after the other. */
-CREATE OR MODIFY JAVA ACTION Ordering."Object_Lock" FOLDER 'Tools' ( EntityType: ENTITY <pEntity> NOT NULL, Target: pEntity NOT NULL ) RETURNS Boolean
+CREATE OR MODIFY JAVA ACTION Ordering."Object_Lock" FOLDER 'Tools' (
+  /** Entity of the object. */
+  EntityType: ENTITY <pEntity> NOT NULL,
+  /** Committed object whose row is locked. */
+  Target: pEntity NOT NULL
+) RETURNS Boolean
 AS $$
 String table = Core.getDatabaseTableName(Core.getMetaObject(EntityType));
 long id = Target.getId().toLong();
@@ -45,7 +58,12 @@ return Core.dataStorage().executeWithConnection(getContext(), connection -> {
 $$;
 
 /** Creates the session row of a visitor in a transaction of its own. The parts of a page load at the same time, so the first requests of a visitor may meet here: one creates, the others find the row. */
-CREATE OR MODIFY JAVA ACTION Ordering."Session_Ensure" FOLDER 'Session' ( UserName: String NOT NULL, SessionKey: String NOT NULL ) RETURNS Boolean
+CREATE OR MODIFY JAVA ACTION Ordering."Session_Ensure" FOLDER 'Session' (
+  /** Name of the anonymous user. */
+  UserName: String NOT NULL,
+  /** Key to give to the session when it is created. */
+  SessionKey: String NOT NULL
+) RETURNS Boolean
 AS $$
 synchronized (("guest-session:" + UserName).intern()) {
 	com.mendix.systemwideinterfaces.core.IContext own = Core.createSystemContext();

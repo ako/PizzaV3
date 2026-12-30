@@ -4,7 +4,7 @@ const extra = (page, name) => page.locator('.g-xopt', { has: page.locator(`.g-nm
 const open = async (page, slug) => { await page.goto('/p/configure/' + slug); await page.locator('.g-conf .g-xopt').first().waitFor(); };
 const price = page => page.locator('.g-ctabar .g-t-price-lg');
 
-test('US-041 to US-046 price follows size, crust, sauce, cheese and extras', async ({ page, shop }) => {
+test('US-042 US-043 US-044 US-045 price follows size, crust, sauce, cheese and extras', async ({ page, shop }) => {
     await open(page, 'root-pizza');
     await expect(price(page)).toHaveText('$14.99');
     await extra(page, 'extra_cheese').click();
@@ -21,7 +21,7 @@ test('US-041 to US-046 price follows size, crust, sauce, cheese and extras', asy
     await expect(page.locator('.g-notice.g-warn')).toBeVisible();
 });
 
-test('US-047 to US-049 allergens and diet labels follow the choices', async ({ page, shop }) => {
+test('US-046 US-047 allergens and diet labels follow the choices', async ({ page, shop }) => {
     await open(page, 'low-mem-garden');
     const allergens = page.locator('.g-panel-pad [aria-live]').first();
     const before = await allergens.innerText();
@@ -33,7 +33,7 @@ test('US-047 to US-049 allergens and diet labels follow the choices', async ({ p
     await expect(page.locator('.g-group-head [aria-live]')).toContainText('3');
 });
 
-test('US-050 to US-053 add a configured pizza and edit the line', async ({ page, shop }) => {
+test('US-049 US-050 add a configured pizza and edit the line', async ({ page, shop }) => {
     await open(page, 'inferno-payload');
     await shop.choose('LARGE');
     await extra(page, 'cherry_tomatoes').click();

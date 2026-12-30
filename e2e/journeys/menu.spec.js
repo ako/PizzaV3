@@ -1,6 +1,6 @@
 const { test, expect } = require('../support/shop');
 
-test('US-025 to US-029 menu: categories, filters and search', async ({ page, shop }) => {
+test('US-025 US-027 US-033 menu: categories, filters and search', async ({ page, shop }) => {
     await shop.menu();
     const names = page.locator('.g-pcard h3');
     await expect(names).toHaveCount(12);
@@ -24,7 +24,7 @@ test('US-025 to US-029 menu: categories, filters and search', async ({ page, sho
     await expect(names).toHaveCount(12);
 });
 
-test('US-030 US-033 sold-out item cannot be ordered; details open in a dialog that Escape closes', async ({ page, shop }) => {
+test('US-031 US-029 sold-out item cannot be ordered; details open in a dialog that Escape closes', async ({ page, shop }) => {
     await shop.menu('desserts');
     await expect(shop.card('Tiramisu Stack')).toContainText(/SOLD_OUT|Sold out/i);
     await shop.menu();
@@ -34,7 +34,7 @@ test('US-030 US-033 sold-out item cannot be ordered; details open in a dialog th
     await expect(page.locator('.g-modal')).toHaveCount(0);
 });
 
-test('US-029 search from the header', async ({ page, shop }) => {
+test('US-027 search from the header', async ({ page, shop }) => {
     await page.goto('/');
     await page.locator('.g-app-header input').fill('spicy');
     await page.locator('.g-app-header input').press('Enter');

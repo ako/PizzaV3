@@ -1,11 +1,11 @@
 <ui>
-<snippet name="Conf_Option" folder="Configurator" params="$View: Storefront.ConfView, $Choice: Storefront.ConfChoice">
+<snippet name="Conf_Option" doc="One choice in the configurator." folder="Configurator" params="$View: Storefront.ConfView, $Choice: Storefront.ConfChoice">
   <view ds="$Choice">
     <button class="opt" role="radio" checked="@IsSelected" on="mf:Conf_Choose(View=$View, Choice=$currentObject)" disabled="@IsDisabled" hint="{Hint}"><span class="o-title">{Title}</span><span class="o-sub">{SubText}</span></button>
   </view>
 </snippet>
 
-<snippet name="Conf_Content" folder="Configurator" params="$View: Storefront.ConfView">
+<snippet name="Conf_Content" doc="The configurator itself, shared by new builds and edits." folder="Configurator" params="$View: Storefront.ConfView">
   <view ds="$View">
     <behavior load="nf:Conf_Load(View=$currentObject)"/>
     <div class="page conf-page" if="@IsFound">
@@ -74,10 +74,10 @@
   </view>
 </snippet>
 
-<page name="Configurator" title="Configure pizza — Git Pizza MxDev" url="configure/{ModuleKey}" params="$ModuleKey: String" layout="Storefront.Shop_Layout" folder="Configurator">
+<page name="Configurator" doc="Configure a new pizza." title="Configure pizza — Git Pizza MxDev" url="configure/{ModuleKey}" params="$ModuleKey: String" layout="Storefront.Shop_Layout" folder="Configurator">
   <view ds="mf:Conf_Get(ModuleKey=$ModuleKey, LineNo=0)"><use s="Conf_Content" View="$currentObject"/></view>
 </page>
-<page name="Configurator_Edit" title="Edit pizza — Git Pizza MxDev" url="configure/{ModuleKey}/line/{LineNo}" params="$ModuleKey: String, $LineNo: Integer" layout="Storefront.Shop_Layout" folder="Configurator">
+<page name="Configurator_Edit" doc="Edit a pizza that is in the cart." title="Edit pizza — Git Pizza MxDev" url="configure/{ModuleKey}/line/{LineNo}" params="$ModuleKey: String, $LineNo: Integer" layout="Storefront.Shop_Layout" folder="Configurator">
   <view ds="mf:Conf_Get(ModuleKey=$ModuleKey, LineNo=$LineNo)"><use s="Conf_Content" View="$currentObject"/></view>
 </page>
 </ui>

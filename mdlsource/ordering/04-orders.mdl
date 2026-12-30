@@ -92,6 +92,7 @@ END;
 /** Remembers the order type and everything filled in so far with the session. */
 CREATE OR MODIFY MICROFLOW Ordering."Checkout_Save" ($Session: Ordering."GuestSession", $Checkout: Ordering."Checkout") FOLDER 'Checkout'
 BEGIN
+  @caption 'Other type?'
   IF $Session/OrderType != $Checkout/OrderType THEN
     CHANGE $Session ("OrderType" = $Checkout/OrderType) COMMIT;
   END IF;
@@ -192,6 +193,7 @@ CREATE OR MODIFY MICROFLOW Ordering."Order_Place" ($Session: Ordering."GuestSess
 BEGIN
   CALL JAVA ACTION Ordering."Object_Lock" (EntityType = Ordering."GuestSession", Target = $Session);
   RETRIEVE $Existing FROM Ordering."CustomerOrder" WHERE SubmitToken = $Checkout/SubmitToken and IsOpen = true and OrderStatus != 'PAYMENT_FAILED' FIRST;
+  @caption 'Placed before?'
   IF $Existing != empty and $Checkout/SubmitToken != empty THEN
     RETURN $Existing;
   END IF;
@@ -199,6 +201,7 @@ BEGIN
   CALL MICROFLOW Ordering."Cart_Refresh" (Session = $Session);
   $CartError = CALL MICROFLOW Ordering."Cart_FindProblem" (Session = $Session, IsDelivery = $Checkout/OrderType = Ordering.OrderType.DELIVERY);
   CHANGE $Checkout ("CartError" = $CartError);
+  @caption 'Problems?'
   IF not($IsValid) or $CartError != '' THEN
     RETURN empty;
   END IF;
@@ -253,6 +256,7 @@ END;
 CREATE OR MODIFY MICROFLOW Ordering."Payment_Retry" ($OrderNumber: Integer, $PaymentMethod: Enumeration(Ordering."PaymentMethod"), $TestCard: Enumeration(Ordering."TestCard")) RETURNS Boolean AS $IsStarted FOLDER 'Payment'
 BEGIN
   $Order = CALL MICROFLOW Ordering."Order_Lock" (OrderNumber = $OrderNumber);
+  @caption 'Nothing to retry?'
   IF $Order = empty or $Order/OrderStatus != Ordering.OrderStatus.PAYMENT_FAILED THEN
     RETURN false;
   END IF;
@@ -306,6 +310,7 @@ BEGIN
   CALL MICROFLOW Ordering."Order_ChangeStatus" (Order = $Order, NewStatus = Ordering.OrderStatus.PAYMENT_FAILED, ActorType = Ordering.ActorType.SIMULATOR, ActorName = 'sim/payment-gateway');
   CALL MICROFLOW Ordering."Order_Log" (Order = $Order, Tag = 'PAYMENT', Tone = Ordering.LogTone.ERROR, IsCustomerVisible = true,
     Message = 'ERROR 402: ' + getCaption($Failure) + '. Attempt ' + toString($Attempt/AttemptNo) + ' of ' + toString(@Ordering.MaxPaymentAttempts) + '.');
+  @caption 'Last attempt?'
   IF $Attempt/AttemptNo >= @Ordering.MaxPaymentAttempts THEN
     CALL MICROFLOW Ordering."Order_Cancel" (Order = $Order, ActorType = Ordering.ActorType.SYSTEM, ActorName = 'system', Reason = 'Payment failed 3 times', LogMessage = 'Order rolled back: payment failed 3 times.');
   END IF;
@@ -315,6 +320,7 @@ END;
 CREATE OR MODIFY MICROFLOW Ordering."Order_Cancel" ($Order: Ordering."CustomerOrder", $ActorType: Enumeration(Ordering."ActorType"), $ActorName: String, $Reason: String, $LogMessage: String) FOLDER 'Orders'
 BEGIN
   CHANGE $Order ("CancelledBy" = $ActorType, "CancelReason" = $Reason);
+  @caption 'Paid?'
   IF $Order/PaymentStatus = Ordering.PaymentStatus.PAID THEN
     $Hex = CALL JAVA ACTION Ordering."Hex_Random" (Length = 12);
     CHANGE $Order ("PaymentStatus" = Ordering.PaymentStatus.REFUNDED, "RefundId" = 'rfd_sim_' + $Hex, "RefundedAt" = [%CurrentDateTime%]);
@@ -331,10 +337,12 @@ END;
 CREATE OR MODIFY MICROFLOW Ordering."Order_CancelByGuest" ($OrderNumber: Integer) RETURNS Enumeration(Ordering."OrderStatus") AS $BlockedBy FOLDER 'Orders'
 BEGIN
   $Order = CALL MICROFLOW Ordering."Order_Lock" (OrderNumber = $OrderNumber);
+  @caption 'Still queued?'
   IF $Order/OrderStatus = Ordering.OrderStatus.QUEUED THEN
     CALL MICROFLOW Ordering."Order_Cancel" (Order = $Order, ActorType = Ordering.ActorType.GUEST, ActorName = 'guest', Reason = 'Cancelled by customer', LogMessage = 'Order rolled back by customer. Refund issued.');
     RETURN empty;
   END IF;
+  @caption 'Payment failed?'
   IF $Order/OrderStatus = Ordering.OrderStatus.PAYMENT_FAILED THEN
     CALL MICROFLOW Ordering."Order_Cancel" (Order = $Order, ActorType = Ordering.ActorType.GUEST, ActorName = 'guest', Reason = 'Cancelled by customer before payment', LogMessage = 'Order rolled back by customer before payment.');
     RETURN empty;
@@ -387,6 +395,7 @@ BEGIN
   DECLARE $Number Integer = if isMatch($Digits, '[0-9]{1,9}') then parseInteger($Digits) else 0;
   DECLARE $Mail String = toLowerCase(trim($Email));
   RETRIEVE $Found FROM Ordering."CustomerOrder" WHERE OrderNumber = $Number and OrderSource = 'GUEST' FIRST;
+  @caption 'E-mail matches?'
   IF $Found != empty and toLowerCase($Found/ContactEmail) = $Mail THEN
     CHANGE $Session ("LookupFailures" = 0, "FirstFailureAt" = empty) COMMIT;
     CALL MICROFLOW Ordering."OrderAccess_Grant" (Session = $Session, Order = $Found, WasPlaced = false);
@@ -418,9 +427,10 @@ CREATE OR MODIFY MICROFLOW Ordering."Sessions_CleanUp" () FOLDER 'Session'
 BEGIN
   DECLARE $Limit DateTime = addHours([%CurrentDateTime%], -1);
   RETRIEVE $Sessions FROM Ordering."GuestSession" WHERE StartedAt < $Limit;
+  RETRIEVE $Users FROM System."User";
   $Abandoned = CREATE LIST OF Ordering."GuestSession";
   LOOP $Session IN $Sessions BEGIN
-    RETRIEVE $User FROM System."User" WHERE Name = $Session/UserName FIRST;
+    $User = FIND $Users WHERE $currentObject/Name = $Session/UserName;
     @caption 'Session over?'
     IF $User = empty THEN
       ADD $Session TO $Abandoned;

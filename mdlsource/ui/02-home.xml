@@ -1,6 +1,6 @@
 <ui>
 <!-- Chips of a product: diet, badges, spice level -->
-<snippet name="Product_Badges" folder="Menu" params="$Product: Catalog.Product">
+<snippet name="Product_Badges" doc="Badges of a product card." folder="Menu" params="$Product: Catalog.Product">
   <view ds="$Product">
     <span class="chip tag-badge" if="@IsVegan" title="Vegan: no animal products">&lt;Vegan /&gt;</span>
     <span class="chip tag-badge" if="@IsVegetarian and not(@IsVegan)" title="Vegetarian">&lt;Vegetarian /&gt;</span>
@@ -12,7 +12,7 @@
   </view>
 </snippet>
 
-<page name="Home" title="Git Pizza MxDev — Architect Your Perfect Crust" url="home" layout="Storefront.Shop_Layout" folder="Home">
+<page name="Home" doc="Home page with kitchen figures, featured products and the most recent order." title="Git Pizza MxDev — Architect Your Perfect Crust" url="home" layout="Storefront.Shop_Layout" folder="Home">
   <view ds="mf:Home_Get">
     <behavior load="nf:Home_Load"/>
     <behavior ms="5000" interval="mf:Home_Refresh(View=$currentObject)" event="gp-refresh" onevent="mf:Home_Refresh(View=$currentObject)"/>

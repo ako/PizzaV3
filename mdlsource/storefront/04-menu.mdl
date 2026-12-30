@@ -12,6 +12,7 @@ BEGIN
   END IF;
 END;
 
+/** The menu for a category or a search text. */
 CREATE OR MODIFY MICROFLOW Storefront."Menu_Get" ($Category: String, $Query: String) RETURNS Storefront."MenuView" AS $View FOLDER 'Menu'
 BEGIN
   DECLARE $Wanted String = toLowerCase(trim($Category));
@@ -107,6 +108,7 @@ BEGIN
   CHANGE $View REFRESH;
 END;
 
+/** The rows of the small cart beside the menu. */
 CREATE OR MODIFY MICROFLOW Storefront."Menu_ListCart" ($View: Storefront."MenuView") RETURNS LIST OF Storefront."DebugRow" AS $Rows FOLDER 'Menu'
 BEGIN
   $Rows = CREATE LIST OF Storefront."DebugRow";
@@ -127,6 +129,11 @@ END;
 /** Facts for module.info (US-029, US-030). */
 CREATE OR MODIFY MICROFLOW Storefront."Item_Get" ($Product: Catalog."Product") RETURNS Storefront."ItemView" AS $View FOLDER 'Menu'
 BEGIN
+  -- The browser names the product, so what a visitor may not see is refused here.
+  @caption 'On the menu?'
+  IF $Product = empty or $Product/Status != Catalog.ProductStatus.PUBLISHED THEN
+    RETURN empty;
+  END IF;
   DECLARE $IsPizza Boolean = $Product/Category = Catalog.MenuCategory.PIZZAS;
   DECLARE $Price String = '';
   DECLARE $Calories String = toString($Product/KcalRegular) + ' kcal';

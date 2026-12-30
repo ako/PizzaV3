@@ -125,6 +125,7 @@ BEGIN
     ADD $OptionRow TO $Rows;
   END LOOP;
   LOOP $Item IN $Recipe BEGIN
+    @caption 'Removed?'
     IF contains($Build/RemovedCodes, ',' + $Item/IngredientCode + ',') THEN
       $RemovedRow = CREATE Catalog."PriceRow" ("Label" = $Item/Name, "Kind" = 'REMOVED', "Position" = 5, "AmountLabel" = '$0.00');
       ADD $RemovedRow TO $Rows;
@@ -144,6 +145,7 @@ BEGIN
   COMMIT $Products;
 END;
 
+/** Recalculates what is stored on a product about its recipe: ingredients, allergens, diet and whether it can be ordered. */
 CREATE OR MODIFY MICROFLOW Catalog."Product_RefreshDerived" ($Product: Catalog."Product") FOLDER 'Setup'
 BEGIN
   RETRIEVE $Recipe FROM Catalog."RecipeView" WHERE ProductCode = $Product/Code SORT BY ItemPosition ASC;

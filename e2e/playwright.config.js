@@ -10,7 +10,7 @@ module.exports = defineConfig({
     expect: { timeout: 12000, toHaveScreenshot: { animations: 'disabled', caret: 'hide', threshold: 0.2, maxDiffPixelRatio: 0.002 } },
     snapshotPathTemplate: '{testDir}/visual/reference/{arg}{ext}',
     reporter: [['list']],
-    use: { baseURL: process.env.APP_URL || 'http://localhost:8080', viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' }, trace: 'off', actionTimeout: 10000 },
+    use: { baseURL: process.env.APP_URL || 'http://localhost:8080', viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' }, trace: 'off', screenshot: 'only-on-failure', actionTimeout: 10000 },
     projects: [
         { name: 'journeys', testMatch: 'journeys/*.spec.js', testIgnore: 'journeys/reset.spec.js', fullyParallel: true },
         { name: 'visual', testMatch: 'visual/*.spec.js', fullyParallel: true },

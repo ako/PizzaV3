@@ -23,7 +23,7 @@ $third = call microflow Ordering."Cart_AddBuild"(Session = $session, Build = $bu
 /
 
 /**
- * @test US-062 a cart holds at most 30 items
+ * @test US-063 a cart holds at most 30 items
  * @expect $more = false
  * @expect $result/Outcome = Ordering.CartOutcome.CART_LIMIT
  */
@@ -39,7 +39,7 @@ $result = call microflow Ordering."Cart_AddBuild"(Session = $session, Build = $b
 /
 
 /**
- * @test US-067 delivery totals: fee, tax after discount and 15 % tip
+ * @test US-086 US-087 delivery totals: fee, tax after discount and 15 % tip
  * @expect $totals/DeliveryFee = 3.99
  * @expect $totals/Tax = 1.59
  * @expect $totals/Tip = 2.77
@@ -51,7 +51,7 @@ call microflow Ordering."Totals_Calculate"(Totals = $totals, CouponCode = '', Or
 /
 
 /**
- * @test US-068 delivery is free from 40.00 and pickup never has a fee or tip
+ * @test US-088 US-081 delivery is free from 40.00 and pickup never has a fee or tip
  * @expect $atLimit/DeliveryFee = 0
  * @expect $atLimit/FeeWaiver = Ordering.FeeWaiver.THRESHOLD
  * @expect $below/DeliveryFee = 3.99
@@ -68,7 +68,7 @@ call microflow Ordering."Totals_Calculate"(Totals = $pickup, CouponCode = '', Or
 /
 
 /**
- * @test US-069 an unknown coupon keeps the cart unchanged and says so
+ * @test US-067 an unknown coupon keeps the cart unchanged and says so
  * @expect $message = 'Coupon not found: NOPE'
  * @expect $empty = 'Enter a coupon code.'
  * @expect $session/CouponCode = empty
@@ -94,7 +94,7 @@ call microflow Ordering."Checkout_CheckZone"(Checkout = $short);
 /
 
 /**
- * @test US-082 phone numbers are normalised and invalid ones refused
+ * @test US-085 phone numbers are normalised and invalid ones refused
  * @expect $a = '(415) 555-0199'
  * @expect $b = '(415) 555-0199'
  * @expect $c = ''
@@ -105,7 +105,7 @@ $c = call microflow Ordering."Phone_Normalize"(Input = '555-0199');
 /
 
 /**
- * @test US-101 an empty checkout reports every required field
+ * @test US-082 US-085 an empty checkout reports every required field
  * @expect $valid = false
  * @expect $checkout/NameError = 'CONTACT_NAME is required'
  * @expect $checkout/Line1Error = 'ADDRESS_LINE_1 is required'

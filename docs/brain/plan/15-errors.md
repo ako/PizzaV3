@@ -20,7 +20,7 @@ As any user, I want a calm message and a retry when something breaks, so that I 
 
 ## US-286 Session expiry (Must)
 
-Anchors: `@Storefront.Shell` · id `558e2b` · 2026-12-29
+Anchors: `@Storefront.Visit_Compare` · id `558e2b` · 2026-12-29
 
 As a guest, I want to be told when my session expired and my cart was lost, so that I know why the cart is empty and how to find my order again. 1 acceptance criteria: mxbench stories page, US-286.
 

@@ -1,6 +1,6 @@
 <ui>
 <!-- SCR-07 payment sheet: modal on desktop and tablet, bottom sheet on phones -->
-<page name="Payment" title="Payment — Git Pizza MxDev" layout="Storefront.Popup_Layout" folder="Checkout" params="$OrderNumber: Integer">
+<page name="Payment" doc="Window of the simulated payment." title="Payment — Git Pizza MxDev" layout="Storefront.Popup_Layout" folder="Checkout" params="$OrderNumber: Integer">
   <div class="!g-popup">
     <view ds="mf:Payment_Get(OrderNumber=$OrderNumber)">
       <behavior ms="1000" interval="nf:Payment_Poll(View=$currentObject)" escape="nf:Payment_Dismiss(View=$currentObject)" trap="1"/>
@@ -38,7 +38,7 @@
 </page>
 
 <!-- SCR-08 confirmation -->
-<page name="Confirmation" title="Order placed — Git Pizza MxDev" layout="Storefront.Popup_Layout" folder="Checkout" params="$OrderNumber: Integer">
+<page name="Confirmation" doc="Window after a successful payment." title="Order placed — Git Pizza MxDev" layout="Storefront.Popup_Layout" folder="Checkout" params="$OrderNumber: Integer">
   <div class="!g-popup">
     <view ds="mf:Confirm_Get(OrderNumber=$OrderNumber)">
       <behavior load="nf:Confirm_Start(View=$currentObject)" ms="5000" interval="mf:Confirm_Refresh(View=$currentObject)" escape="nf:Confirm_Track(View=$currentObject)" trap="1"/>

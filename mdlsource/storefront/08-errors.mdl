@@ -1,12 +1,6 @@
 mdl 1;
 -- Error pages (EP-15).
 
-CREATE OR MODIFY MICROFLOW Storefront."NotFound_Get" () RETURNS Storefront."ErrorView" AS $View FOLDER 'Errors'
-BEGIN
-  $View = CREATE Storefront."ErrorView" ("TrackHref" = '/p/track');
-  RETURN $View;
-END;
-
 /** Gives an unexpected error a reference that support can find in the server log (BR-ERR-02). */
 CREATE OR MODIFY MICROFLOW Storefront."Incident_Register" () RETURNS Storefront."ErrorView" AS $View FOLDER 'Errors'
 BEGIN

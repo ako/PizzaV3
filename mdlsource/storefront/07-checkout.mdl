@@ -1,6 +1,7 @@
 mdl 1;
 -- Checkout, payment sheet and confirmation (EP-05, EP-06).
 
+/** The checkout form of this session, filled with what was entered before. */
 CREATE OR MODIFY MICROFLOW Storefront."Checkout_Get" () RETURNS Storefront."CheckoutView" AS $View FOLDER 'Checkout'
 BEGIN
   $Session = CALL MICROFLOW Ordering."Session_Get" ();
@@ -85,7 +86,7 @@ CREATE OR MODIFY MICROFLOW Storefront."Checkout_Refresh" ($View: Storefront."Che
 BEGIN
   $Session = CALL MICROFLOW Ordering."Session_Get" ();
   $Checkout = CALL MICROFLOW Storefront."Checkout_Read" (View = $View);
-  $IsValid = CALL MICROFLOW Ordering."Checkout_Validate" (Checkout = $Checkout);
+  CALL MICROFLOW Ordering."Checkout_Validate" (Checkout = $Checkout);
   CALL MICROFLOW Ordering."Checkout_Save" (Session = $Session, Checkout = $Checkout);
   CALL MICROFLOW Storefront."Checkout_ShowErrors" (View = $View, Checkout = $Checkout);
   CALL MICROFLOW Storefront."Checkout_Fill" (View = $View, Session = $Session, Checkout = $Checkout);
@@ -104,6 +105,7 @@ BEGIN
     "Line1Error" = if $IsShown then $Checkout/Line1Error else '', "CityError" = if $IsShown then $Checkout/CityError else '', "StateError" = if $IsShown then $Checkout/StateError else '',
     "NameError" = if $IsShown then $Checkout/NameError else '', "EmailError" = if $IsShown then $Checkout/EmailError else '', "PhoneError" = if $IsShown then $Checkout/PhoneError else '',
     "PaymentError" = if $IsShown then $Checkout/PaymentError else '');
+  @caption 'Only the ZIP missing?'
   IF not($IsShown) and $Checkout/ZipError = 'ZIP_CODE is required' THEN
     CHANGE $Checkout ("ZipError" = '');
   END IF;
@@ -121,8 +123,10 @@ BEGIN
   CALL MICROFLOW Storefront."Checkout_Refresh" (View = $View);
 END;
 
+/** Sets the tip to one of the offered percentages; anything else is ignored. */
 CREATE OR MODIFY MICROFLOW Storefront."Checkout_SetTip" ($View: Storefront."CheckoutView", $Percent: Integer) FOLDER 'Checkout'
 BEGIN
+  @caption 'Offered tip?'
   IF $Percent = 0 or $Percent = 10 or $Percent = 15 or $Percent = 20 THEN
     CHANGE $View ("TipPercent" = $Percent);
   END IF;
@@ -216,10 +220,12 @@ BEGIN
     "RollbackText" = (if $Reason = '' then '' else $Reason + '. ') + 'You were not charged. Your manifest is unchanged — you can review it and check out again.');
 END;
 
+/** Reads the state of the running payment; tells whether anything changed on the screen. */
 CREATE OR MODIFY MICROFLOW Storefront."Payment_Refresh" ($View: Storefront."PaymentView") FOLDER 'Payment'
 BEGIN
   DECLARE $Before String = $View/State + toString($View/LogCount);
   CALL MICROFLOW Storefront."Payment_Fill" (View = $View);
+  @caption 'Changed?'
   IF $View/State + toString($View/LogCount) != $Before THEN
     CHANGE $View REFRESH;
   END IF;
@@ -237,6 +243,7 @@ BEGIN
   DECLARE $Problem String = '';
   $Session = CALL MICROFLOW Ordering."Session_Get" ();
   $Order = CALL MICROFLOW Ordering."Order_GetForSession" (Session = $Session, OrderNumber = $View/OrderNumber);
+  @caption 'Can be paid?'
   IF $Order != empty and $View/PaymentMethod != empty and ($View/PaymentMethod != Ordering.PaymentMethod.CARD or $View/TestCard != empty) THEN
     $IsStarted = CALL MICROFLOW Ordering."Payment_Retry" (OrderNumber = $Order/OrderNumber, PaymentMethod = $View/PaymentMethod, TestCard = $View/TestCard);
     SET $Problem = if $IsStarted then '' else 'A payment for this order is already being processed.';
@@ -353,6 +360,7 @@ BEGIN
   RETURN $View;
 END;
 
+/** Fills the confirmation window from the order. */
 CREATE OR MODIFY MICROFLOW Storefront."Confirm_Fill" ($View: Storefront."ConfirmView") FOLDER 'Payment'
 BEGIN
   $Session = CALL MICROFLOW Ordering."Session_Get" ();

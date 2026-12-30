@@ -21,7 +21,7 @@ declare $late String = getKey($check2/OrderStatus);
 /
 
 /**
- * @test US-104 an unpaid order is rolled back after ten minutes
+ * @test US-109 an unpaid order is rolled back after ten minutes
  * @expect $final/OrderStatus = Ordering.OrderStatus.CANCELLED
  * @expect $final/CancelReason = 'Payment not completed in time'
  */
@@ -35,7 +35,7 @@ $final = call microflow Ordering."Order_Lock"(OrderNumber = 990195);
 /
 
 /**
- * @test US-122 the estimate adds up the remaining steps
+ * @test US-125 the estimate adds up the remaining steps
  * @expect $delivery/RemainingSeconds = 231
  * @expect $delivery/ProgressPercent = 0
  * @expect $half/ProgressPercent = 50

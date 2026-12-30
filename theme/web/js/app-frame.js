@@ -18,7 +18,7 @@
         document.addEventListener(name, function () { lastInput = Date.now(); }, true);
     });
     document.addEventListener("focusin", function (event) {
-        if (event.target.matches && event.target.matches("a, [role=tab]") && Date.now() - lastInput > 500) {
+        if (event.target.matches && event.target.matches("a, [role=tab]") && !event.target.closest(".g-modal, .g-drawer") && Date.now() - lastInput > 500) {
             event.target.blur();
         }
     });
@@ -77,13 +77,27 @@
     });
     var send = window.fetch;
     var running = 0;
+    // The client also only logs it when the data of a page cannot be loaded; a page that stays empty would say nothing (US-282).
+    // A failing refresh in the background is left to the connection check, so only a page that was just opened counts.
+    var openedPath = null;
+    var openedAt = 0;
+    function report(response) {
+        if (response.status === 560 && Date.now() - openedAt < 10000) {
+            showProblem("error");
+        }
+        return response;
+    }
     window.fetch = function (resource, options) {
-        var isAction = Date.now() - lastPress < 1500 && options && String(options.method).toUpperCase() === "POST";
-        if (!isAction) {
-            return send.apply(window, arguments);
+        var isPost = options && String(options.method).toUpperCase() === "POST";
+        if (window.location.pathname !== openedPath) {
+            openedPath = window.location.pathname;
+            openedAt = Date.now();
+        }
+        if (!isPost || Date.now() - lastPress >= 1500) {
+            return isPost ? send.apply(window, arguments).then(report) : send.apply(window, arguments);
         }
         running++;
-        return send.apply(window, arguments).catch(function (error) {
+        return send.apply(window, arguments).then(report).catch(function (error) {
             if (error.name !== "AbortError") {
                 notify("That action could not be sent. Check your connection and try again.");
             }
@@ -121,6 +135,7 @@
         event.stopImmediatePropagation();
         if (!(target === lastTarget && target.classList.contains("g-btn"))) {
             waiting.push({ target: target, name: nameOf(target) });
+            lastTarget = target; // so that the second half of a double click is dropped here as well
         }
     }, true);
     function replay() {

@@ -126,6 +126,7 @@ BEGIN
     Message = 'Entered ' + $Chosen/Code + ' at ' + toString($Chosen/TargetTemperature) + '°F. Bake timer ' + $Timer + '.');
 END;
 
+/** Takes a baked order out of the oven and starts the quality check. */
 CREATE OR MODIFY MICROFLOW Simulation."Kitchen_StartCheck" ($Order: Ordering."CustomerOrder") FOLDER 'Engine'
 BEGIN
   $Baked = CALL MICROFLOW Simulation."Duration_Format" (Seconds = 90);
@@ -140,6 +141,7 @@ BEGIN
   CALL MICROFLOW Ordering."Order_Log" (Order = $Order, Tag = 'QA', Tone = Ordering.LogTone.QUALITY, IsCustomerVisible = false, Message = 'Checks ticked: toppings match, slices cut, box labelled.');
   CALL MICROFLOW Ordering."Order_Log" (Order = $Order, Tag = 'QA', Tone = Ordering.LogTone.QUALITY, IsCustomerVisible = true,
     Message = if $Order/SliceCount > 0 then 'Passed: ' + toString($Order/SliceCount) + ' slices, dips added, box sealed.' else 'Passed: box sealed.');
+  @caption 'Pickup?'
   IF $Order/OrderType = Ordering.OrderType.PICKUP THEN
     CALL MICROFLOW Ordering."Order_ChangeStatus" (Order = $Order, NewStatus = Ordering.OrderStatus.READY_FOR_PICKUP, ActorType = Ordering.ActorType.SIMULATOR, ActorName = 'sim/kitchen-auto');
     CALL MICROFLOW Ordering."Order_Log" (Order = $Order, Tag = 'DEPLOY', Tone = Ordering.LogTone.SUCCESS, Message = 'Ready for pickup at the counter.', IsCustomerVisible = true);

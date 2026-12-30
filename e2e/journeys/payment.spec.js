@@ -3,13 +3,14 @@ const { test, expect, sql } = require('../support/shop');
 const failed = page => page.getByRole('heading', { name: 'ERROR 402 // PAYMENT_FAILED' });
 const attempts = order => sql(`select count(*) from ordering$paymentattempt a join ordering$customerorder o on o.id = a.ordering$paymentattempt_customerorder where o.ordernumber = ${order.slice(3)}`);
 
-test('US-101 to US-110 approved payment leads to the confirmation and empties the cart', async ({ page, shop }) => {
+test('US-101 US-102 US-103 US-110 approved payment leads to the confirmation and empties the cart', async ({ page, shop }) => {
     const order = await shop.order({ card: '4242' });
     await page.keyboard.press('Escape');
     await expect(page.locator('.g-modal')).toHaveCount(1); // a payment in progress cannot be closed
     await shop.confirmed();
     await expect(page.locator('.g-modal')).toContainText(order);
     await expect(shop.cartButton).toHaveAttribute('aria-label', /0 items/);
+    await expect(page.locator('.g-linkbox')).toContainText('http'); // the address of the site is added in the browser
     const link = await page.locator('.g-linkbox').innerText();
     expect(new URL(link).pathname).toMatch(/^\/p\/t\/[0-9a-f]{20,}$/);
     await page.getByLabel('Track this order', { exact: true }).click();

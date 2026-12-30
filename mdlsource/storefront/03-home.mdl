@@ -26,6 +26,7 @@ BEGIN
   RETURN $Html;
 END;
 
+/** Everything the home page shows. */
 CREATE OR MODIFY MICROFLOW Storefront."Home_Get" () RETURNS Storefront."HomeView" AS $View FOLDER 'Home'
 BEGIN
   RETRIEVE $Products FROM Catalog."Product" WHERE Status = 'PUBLISHED';
@@ -47,6 +48,7 @@ BEGIN
   CHANGE $View REFRESH;
 END;
 
+/** Fills the four kitchen figures of the home page. */
 CREATE OR MODIFY MICROFLOW Storefront."Home_FillFigures" ($View: Storefront."HomeView") FOLDER 'Home'
 BEGIN
   $Kitchen = CALL MICROFLOW Simulation."Kitchen_GetStatus" ();
@@ -98,6 +100,7 @@ BEGIN
   RETURN $Finished;
 END;
 
+/** Fills the panel with the most recent order of this session. */
 CREATE OR MODIFY MICROFLOW Storefront."Home_FillOrder" ($View: Storefront."HomeView") FOLDER 'Home'
 BEGIN
   $Order = CALL MICROFLOW Storefront."Home_FindOrder" ();
@@ -111,6 +114,7 @@ BEGIN
   DECLARE $IsDelivery Boolean = $Order/OrderType = Ordering.OrderType.DELIVERY;
   DECLARE $IsBaking Boolean = $Order/OrderStatus = Ordering.OrderStatus.BAKING;
   DECLARE $Eta String = '';
+  @caption 'In progress?'
   IF $Order/IsOpen and $Stage > 0 THEN
     $Clock = CALL JAVA ACTION Ordering."StoreTime_Format" (Moment = addSeconds([%CurrentDateTime%], if $IsDelivery then $Estimate/RemainingSeconds else $Estimate/ReadySeconds), Pattern = 'HH:mm');
     SET $Eta = (if $IsDelivery then ' · Est. completion: ~' else ' · Ready at: ~') + $Clock;
@@ -147,6 +151,7 @@ BEGIN
   DECLARE $Index Integer = 0;
   LOOP $Line IN $Lines BEGIN
     SET $Index = $Index + 1;
+    @caption 'In range?'
     IF $Count = 0 or $Index > $Total - $Count THEN
       $Time = CALL JAVA ACTION Ordering."StoreTime_Format" (Moment = $Line/LoggedAt, Pattern = 'HH:mm:ss');
       $Row = CREATE Storefront."LogRow" ("TimeLabel" = '[' + $Time + ']', "Tag" = '[' + $Line/Tag + ']', "Message" = $Line/Message,
@@ -170,6 +175,7 @@ CREATE OR MODIFY MICROFLOW Storefront."Product_AddToCart" ($ProductCode: String,
 BEGIN
   $Notice = CREATE Storefront."Notice" ("Tone" = 'ERROR', "Message" = 'This module is not available today.');
   RETRIEVE $Product FROM Catalog."Product" WHERE Code = $ProductCode and Status = 'PUBLISHED' FIRST;
+  @caption 'Invalid?'
   IF $Product = empty or $Quantity < 1 or $Quantity > @Catalog.MaxQuantityPerLine THEN
     RETURN $Notice;
   END IF;
