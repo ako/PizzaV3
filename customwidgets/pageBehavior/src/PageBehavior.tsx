@@ -1,4 +1,4 @@
-import { ReactElement, useEffect, useRef } from "react";
+import { ReactElement, useEffect, useLayoutEffect, useRef } from "react";
 import { ActionValue } from "mendix";
 import { PageBehaviorContainerProps } from "../typings/PageBehaviorProps";
 
@@ -58,7 +58,8 @@ export function PageBehavior(props: PageBehaviorContainerProps): ReactElement {
     }, [props.onEscape]);
 
     const handlesEscape = props.onEscape !== undefined;
-    useEffect(() => {
+    // A layout effect runs before the window is painted; useEffect would miss a key pressed right after that.
+    useLayoutEffect(() => {
         if (!handlesEscape) {
             return undefined;
         }
