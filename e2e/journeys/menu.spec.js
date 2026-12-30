@@ -34,6 +34,21 @@ test('US-031 US-029 sold-out item cannot be ordered; details open in a dialog th
     await expect(page.locator('.g-modal')).toHaveCount(0);
 });
 
+test('US-029 Escape closes the dialog even in the instant it appears', async ({ page, shop }) => {
+    await shop.menu();
+    // An observer runs before the window is painted, so this is earlier than any visitor can press the key.
+    await page.evaluate(() => new MutationObserver((changes, observer) => {
+        if (document.querySelector('.g-modal .g-facts')) {
+            observer.disconnect();
+            window.escapeSent = true;
+            document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        }
+    }).observe(document.body, { childList: true, subtree: true }));
+    await page.getByLabel('Details, allergens and nutrition of Boolean Pepperoni').click();
+    await page.waitForFunction(() => window.escapeSent);
+    await expect(page.locator('.g-modal')).toHaveCount(0);
+});
+
 test('US-027 search from the header', async ({ page, shop }) => {
     await page.goto('/');
     await page.locator('.g-app-header input').fill('spicy');

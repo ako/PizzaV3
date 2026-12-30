@@ -1,0 +1,942 @@
+{
+  "version": 1,
+  "rules": [
+    "A11Y001",
+    "A11Y002",
+    "A11Y005",
+    "ARCH001",
+    "ARCH002",
+    "ARCH003",
+    "ARCH004",
+    "ARCH005",
+    "CONV001",
+    "CONV006",
+    "CONV007",
+    "CONV008",
+    "CONV009",
+    "CONV010",
+    "CONV011",
+    "CONV012",
+    "CONV014",
+    "CONV015",
+    "CONV016",
+    "CONV017",
+    "CONV018",
+    "CONV019",
+    "CONV020",
+    "CONV021",
+    "CONV022",
+    "CONV023",
+    "CONV024",
+    "CONV026",
+    "CONV027",
+    "CONV028",
+    "CONV029",
+    "CONV030",
+    "CUSTOM001",
+    "DESIGN001",
+    "DESIGN002",
+    "MDL-FLOW01",
+    "MDL-MAP04",
+    "MPR001",
+    "MPR002",
+    "MPR003",
+    "MPR004",
+    "MPR005",
+    "MPR007",
+    "MPR008",
+    "MPR009",
+    "MPR011",
+    "MPR012",
+    "MPR013",
+    "MPR014",
+    "MPR015",
+    "MPR016",
+    "MPR018",
+    "MPR019",
+    "MPR020",
+    "MPR021",
+    "MPR022",
+    "PERF002",
+    "PERF003",
+    "PERF004",
+    "QUAL001",
+    "QUAL002",
+    "QUAL003",
+    "QUAL004",
+    "QUAL006",
+    "SEC001",
+    "SEC002",
+    "SEC003",
+    "SEC004",
+    "SEC005",
+    "SEC006",
+    "SEC007",
+    "SEC008",
+    "SEC009",
+    "SEC010",
+    "SEC011",
+    "SEC012",
+    "SEC013"
+  ],
+  "config": "65724bf605e3b146",
+  "findings": [
+    {
+      "rule": "ARCH001",
+      "document": "Storefront.Home",
+      "documentType": "PAGE",
+      "message": "Widget 'lv138' in 'Storefront.Home' references entity 'Catalog.Product' from module 'Catalog'. Use a view entity or microflow instead."
+    },
+    {
+      "rule": "ARCH001",
+      "document": "Storefront.Item_Info",
+      "documentType": "PAGE",
+      "message": "Widget 'dv6' in 'Storefront.Item_Info' references entity 'Catalog.Product' from module 'Catalog'. Use a view entity or microflow instead."
+    },
+    {
+      "rule": "ARCH001",
+      "document": "Storefront.Product_Badges",
+      "documentType": "SNIPPET",
+      "message": "Widget 'dv1' in 'Storefront.Product_Badges' references entity 'Catalog.Product' from module 'Catalog'. Use a view entity or microflow instead."
+    },
+    {
+      "rule": "ARCH002",
+      "document": "Catalog.Allergen",
+      "documentType": "Entity",
+      "message": "Entity 'Allergen' has no microflows handling data changes. Data may be saved directly from pages without validation."
+    },
+    {
+      "rule": "ARCH002",
+      "document": "Catalog.Coupon",
+      "documentType": "Entity",
+      "message": "Entity 'Coupon' has no microflows handling data changes. Data may be saved directly from pages without validation."
+    },
+    {
+      "rule": "ARCH002",
+      "document": "Catalog.DeliveryZone",
+      "documentType": "Entity",
+      "message": "Entity 'DeliveryZone' has no microflows handling data changes. Data may be saved directly from pages without validation."
+    },
+    {
+      "rule": "ARCH002",
+      "document": "Catalog.Ingredient",
+      "documentType": "Entity",
+      "message": "Entity 'Ingredient' has no microflows handling data changes. Data may be saved directly from pages without validation."
+    },
+    {
+      "rule": "ARCH002",
+      "document": "Catalog.PizzaOption",
+      "documentType": "Entity",
+      "message": "Entity 'PizzaOption' has no microflows handling data changes. Data may be saved directly from pages without validation."
+    },
+    {
+      "rule": "ARCH002",
+      "document": "Catalog.RecipeItem",
+      "documentType": "Entity",
+      "message": "Entity 'RecipeItem' has no microflows handling data changes. Data may be saved directly from pages without validation."
+    },
+    {
+      "rule": "ARCH002",
+      "document": "Simulation.Oven",
+      "documentType": "Entity",
+      "message": "Entity 'Oven' has no microflows handling data changes. Data may be saved directly from pages without validation."
+    },
+    {
+      "rule": "ARCH002",
+      "document": "Simulation.SimCustomer",
+      "documentType": "Entity",
+      "message": "Entity 'SimCustomer' has no microflows handling data changes. Data may be saved directly from pages without validation."
+    },
+    {
+      "rule": "ARCH003",
+      "document": "Catalog.RecipeItem",
+      "documentType": "Entity",
+      "message": "Entity 'RecipeItem' has no business key. Add a UNIQUE NOT NULL attribute for cross-system identification."
+    },
+    {
+      "rule": "ARCH003",
+      "document": "Ordering.CartLine",
+      "documentType": "Entity",
+      "message": "Entity 'CartLine' has no business key. Add a UNIQUE NOT NULL attribute for cross-system identification."
+    },
+    {
+      "rule": "ARCH003",
+      "document": "Ordering.CheckoutDraft",
+      "documentType": "Entity",
+      "message": "Entity 'CheckoutDraft' has no business key. Add a UNIQUE NOT NULL attribute for cross-system identification."
+    },
+    {
+      "rule": "ARCH003",
+      "document": "Ordering.LogLine",
+      "documentType": "Entity",
+      "message": "Entity 'LogLine' has no business key. Add a UNIQUE NOT NULL attribute for cross-system identification."
+    },
+    {
+      "rule": "ARCH003",
+      "document": "Ordering.LookupFailure",
+      "documentType": "Entity",
+      "message": "Entity 'LookupFailure' has no business key. Add a UNIQUE NOT NULL attribute for cross-system identification."
+    },
+    {
+      "rule": "ARCH003",
+      "document": "Ordering.OrderAccess",
+      "documentType": "Entity",
+      "message": "Entity 'OrderAccess' has no business key. Add a UNIQUE NOT NULL attribute for cross-system identification."
+    },
+    {
+      "rule": "ARCH003",
+      "document": "Ordering.OrderCounter",
+      "documentType": "Entity",
+      "message": "Entity 'OrderCounter' has no business key. Add a UNIQUE NOT NULL attribute for cross-system identification."
+    },
+    {
+      "rule": "ARCH003",
+      "document": "Ordering.OrderLine",
+      "documentType": "Entity",
+      "message": "Entity 'OrderLine' has no business key. Add a UNIQUE NOT NULL attribute for cross-system identification."
+    },
+    {
+      "rule": "ARCH003",
+      "document": "Ordering.OrderLineModifier",
+      "documentType": "Entity",
+      "message": "Entity 'OrderLineModifier' has no business key. Add a UNIQUE NOT NULL attribute for cross-system identification."
+    },
+    {
+      "rule": "ARCH003",
+      "document": "Ordering.PaymentAttempt",
+      "documentType": "Entity",
+      "message": "Entity 'PaymentAttempt' has no business key. Add a UNIQUE NOT NULL attribute for cross-system identification."
+    },
+    {
+      "rule": "ARCH003",
+      "document": "Ordering.StatusChange",
+      "documentType": "Entity",
+      "message": "Entity 'StatusChange' has no business key. Add a UNIQUE NOT NULL attribute for cross-system identification."
+    },
+    {
+      "rule": "ARCH003",
+      "document": "Simulation.SimCustomer",
+      "documentType": "Entity",
+      "message": "Entity 'SimCustomer' has no business key. Add a UNIQUE NOT NULL attribute for cross-system identification."
+    },
+    {
+      "rule": "ARCH003",
+      "document": "Simulation.SimEvent",
+      "documentType": "Entity",
+      "message": "Entity 'SimEvent' has no business key. Add a UNIQUE NOT NULL attribute for cross-system identification."
+    },
+    {
+      "rule": "ARCH003",
+      "document": "Simulation.SimState",
+      "documentType": "Entity",
+      "message": "Entity 'SimState' has no business key. Add a UNIQUE NOT NULL attribute for cross-system identification."
+    },
+    {
+      "rule": "ARCH004",
+      "document": "Ordering",
+      "documentType": "module",
+      "message": "Module Ordering may hold more than one context: at least a fifth of its clustered documents fall in each of 2 clusters of the reference graph."
+    },
+    {
+      "rule": "ARCH004",
+      "document": "Simulation",
+      "documentType": "module",
+      "message": "Module Simulation may hold more than one context: at least a fifth of its clustered documents fall in each of 2 clusters of the reference graph."
+    },
+    {
+      "rule": "CONV001",
+      "document": "Catalog.OptionView",
+      "documentType": "Entity",
+      "message": "Boolean attribute 'OptionView.AllowsLarge' should start with Is, Has, Can, Should, Was, or Will"
+    },
+    {
+      "rule": "CONV001",
+      "document": "Catalog.OptionView",
+      "documentType": "Entity",
+      "message": "Boolean attribute 'OptionView.AllowsMedium' should start with Is, Has, Can, Should, Was, or Will"
+    },
+    {
+      "rule": "CONV001",
+      "document": "Catalog.OptionView",
+      "documentType": "Entity",
+      "message": "Boolean attribute 'OptionView.AllowsSmall' should start with Is, Has, Can, Should, Was, or Will"
+    },
+    {
+      "rule": "CONV001",
+      "document": "Catalog.PizzaOption",
+      "documentType": "Entity",
+      "message": "Boolean attribute 'PizzaOption.AllowsLarge' should start with Is, Has, Can, Should, Was, or Will"
+    },
+    {
+      "rule": "CONV001",
+      "document": "Catalog.PizzaOption",
+      "documentType": "Entity",
+      "message": "Boolean attribute 'PizzaOption.AllowsMedium' should start with Is, Has, Can, Should, Was, or Will"
+    },
+    {
+      "rule": "CONV001",
+      "document": "Catalog.PizzaOption",
+      "documentType": "Entity",
+      "message": "Boolean attribute 'PizzaOption.AllowsSmall' should start with Is, Has, Can, Should, Was, or Will"
+    },
+    {
+      "rule": "CONV001",
+      "document": "Catalog.Product",
+      "documentType": "Entity",
+      "message": "Boolean attribute 'Product.CrustSelectable' should start with Is, Has, Can, Should, Was, or Will"
+    },
+    {
+      "rule": "CONV001",
+      "document": "Storefront.MenuView",
+      "documentType": "Entity",
+      "message": "Boolean attribute 'MenuView.OnlySpicy' should start with Is, Has, Can, Should, Was, or Will"
+    },
+    {
+      "rule": "CONV001",
+      "document": "Storefront.MenuView",
+      "documentType": "Entity",
+      "message": "Boolean attribute 'MenuView.OnlyVegan' should start with Is, Has, Can, Should, Was, or Will"
+    },
+    {
+      "rule": "CONV001",
+      "document": "Storefront.MenuView",
+      "documentType": "Entity",
+      "message": "Boolean attribute 'MenuView.OnlyVegetarian' should start with Is, Has, Can, Should, Was, or Will"
+    },
+    {
+      "rule": "CONV007",
+      "document": "Catalog.Allergen",
+      "documentType": "Entity",
+      "message": "Entity 'Catalog.Allergen' has unconstrained READ access for role 'Catalog.Administrator' - all rows are accessible"
+    },
+    {
+      "rule": "CONV007",
+      "document": "Catalog.Coupon",
+      "documentType": "Entity",
+      "message": "Entity 'Catalog.Coupon' has unconstrained READ access for role 'Catalog.Administrator' - all rows are accessible"
+    },
+    {
+      "rule": "CONV007",
+      "document": "Catalog.DeliveryZone",
+      "documentType": "Entity",
+      "message": "Entity 'Catalog.DeliveryZone' has unconstrained READ access for role 'Catalog.Administrator' - all rows are accessible"
+    },
+    {
+      "rule": "CONV007",
+      "document": "Catalog.Ingredient",
+      "documentType": "Entity",
+      "message": "Entity 'Catalog.Ingredient' has unconstrained READ access for role 'Catalog.Administrator' - all rows are accessible"
+    },
+    {
+      "rule": "CONV007",
+      "document": "Catalog.PizzaOption",
+      "documentType": "Entity",
+      "message": "Entity 'Catalog.PizzaOption' has unconstrained READ access for role 'Catalog.Administrator' - all rows are accessible"
+    },
+    {
+      "rule": "CONV007",
+      "document": "Catalog.Product",
+      "documentType": "Entity",
+      "message": "Entity 'Catalog.Product' has unconstrained READ access for role 'Catalog.Administrator' - all rows are accessible"
+    },
+    {
+      "rule": "CONV007",
+      "document": "Catalog.RecipeItem",
+      "documentType": "Entity",
+      "message": "Entity 'Catalog.RecipeItem' has unconstrained READ access for role 'Catalog.Administrator' - all rows are accessible"
+    },
+    {
+      "rule": "CONV007",
+      "document": "Ordering.CartLine",
+      "documentType": "Entity",
+      "message": "Entity 'Ordering.CartLine' has unconstrained READ access for role 'Ordering.Administrator' - all rows are accessible"
+    },
+    {
+      "rule": "CONV007",
+      "document": "Ordering.CheckoutDraft",
+      "documentType": "Entity",
+      "message": "Entity 'Ordering.CheckoutDraft' has unconstrained READ access for role 'Ordering.Administrator' - all rows are accessible"
+    },
+    {
+      "rule": "CONV007",
+      "document": "Ordering.CustomerOrder",
+      "documentType": "Entity",
+      "message": "Entity 'Ordering.CustomerOrder' has unconstrained READ access for role 'Ordering.Administrator' - all rows are accessible"
+    },
+    {
+      "rule": "CONV007",
+      "document": "Ordering.GuestSession",
+      "documentType": "Entity",
+      "message": "Entity 'Ordering.GuestSession' has unconstrained READ access for role 'Ordering.Administrator' - all rows are accessible"
+    },
+    {
+      "rule": "CONV007",
+      "document": "Ordering.LogLine",
+      "documentType": "Entity",
+      "message": "Entity 'Ordering.LogLine' has unconstrained READ access for role 'Ordering.Administrator' - all rows are accessible"
+    },
+    {
+      "rule": "CONV007",
+      "document": "Ordering.LookupFailure",
+      "documentType": "Entity",
+      "message": "Entity 'Ordering.LookupFailure' has unconstrained READ access for role 'Ordering.Administrator' - all rows are accessible"
+    },
+    {
+      "rule": "CONV007",
+      "document": "Ordering.OrderAccess",
+      "documentType": "Entity",
+      "message": "Entity 'Ordering.OrderAccess' has unconstrained READ access for role 'Ordering.Administrator' - all rows are accessible"
+    },
+    {
+      "rule": "CONV007",
+      "document": "Ordering.OrderCounter",
+      "documentType": "Entity",
+      "message": "Entity 'Ordering.OrderCounter' has unconstrained READ access for role 'Ordering.Administrator' - all rows are accessible"
+    },
+    {
+      "rule": "CONV007",
+      "document": "Ordering.OrderLine",
+      "documentType": "Entity",
+      "message": "Entity 'Ordering.OrderLine' has unconstrained READ access for role 'Ordering.Administrator' - all rows are accessible"
+    },
+    {
+      "rule": "CONV007",
+      "document": "Ordering.OrderLineModifier",
+      "documentType": "Entity",
+      "message": "Entity 'Ordering.OrderLineModifier' has unconstrained READ access for role 'Ordering.Administrator' - all rows are accessible"
+    },
+    {
+      "rule": "CONV007",
+      "document": "Ordering.PaymentAttempt",
+      "documentType": "Entity",
+      "message": "Entity 'Ordering.PaymentAttempt' has unconstrained READ access for role 'Ordering.Administrator' - all rows are accessible"
+    },
+    {
+      "rule": "CONV007",
+      "document": "Ordering.StatusChange",
+      "documentType": "Entity",
+      "message": "Entity 'Ordering.StatusChange' has unconstrained READ access for role 'Ordering.Administrator' - all rows are accessible"
+    },
+    {
+      "rule": "CONV007",
+      "document": "Simulation.Courier",
+      "documentType": "Entity",
+      "message": "Entity 'Simulation.Courier' has unconstrained READ access for role 'Simulation.Administrator' - all rows are accessible"
+    },
+    {
+      "rule": "CONV007",
+      "document": "Simulation.Oven",
+      "documentType": "Entity",
+      "message": "Entity 'Simulation.Oven' has unconstrained READ access for role 'Simulation.Administrator' - all rows are accessible"
+    },
+    {
+      "rule": "CONV007",
+      "document": "Simulation.SimCustomer",
+      "documentType": "Entity",
+      "message": "Entity 'Simulation.SimCustomer' has unconstrained READ access for role 'Simulation.Administrator' - all rows are accessible"
+    },
+    {
+      "rule": "CONV007",
+      "document": "Simulation.SimEvent",
+      "documentType": "Entity",
+      "message": "Entity 'Simulation.SimEvent' has unconstrained READ access for role 'Simulation.Administrator' - all rows are accessible"
+    },
+    {
+      "rule": "CONV007",
+      "document": "Simulation.SimState",
+      "documentType": "Entity",
+      "message": "Entity 'Simulation.SimState' has unconstrained READ access for role 'Simulation.Administrator' - all rows are accessible"
+    },
+    {
+      "rule": "CONV008",
+      "document": "ProjectSecurity",
+      "documentType": "security",
+      "message": "Module role 'Catalog.Guest' is mapped to 2 user roles: Administrator, Guest. Each module role should map to exactly one user role."
+    },
+    {
+      "rule": "CONV008",
+      "document": "ProjectSecurity",
+      "documentType": "security",
+      "message": "Module role 'Ordering.Guest' is mapped to 2 user roles: Administrator, Guest. Each module role should map to exactly one user role."
+    },
+    {
+      "rule": "CONV008",
+      "document": "ProjectSecurity",
+      "documentType": "security",
+      "message": "Module role 'Simulation.Guest' is mapped to 2 user roles: Administrator, Guest. Each module role should map to exactly one user role."
+    },
+    {
+      "rule": "CONV008",
+      "document": "ProjectSecurity",
+      "documentType": "security",
+      "message": "Module role 'Storefront.Guest' is mapped to 2 user roles: Administrator, Guest. Each module role should map to exactly one user role."
+    },
+    {
+      "rule": "CONV009",
+      "document": "Catalog.Build_CalculatePizza",
+      "documentType": "Microflow",
+      "message": "Microflow 'Build_CalculatePizza' has 23 activities (convention max: 15). Split into sub-microflows."
+    },
+    {
+      "rule": "CONV009",
+      "document": "Ordering.Cart_AddBuild",
+      "documentType": "Microflow",
+      "message": "Microflow 'Cart_AddBuild' has 25 activities (convention max: 15). Split into sub-microflows."
+    },
+    {
+      "rule": "CONV009",
+      "document": "Ordering.Order_Place",
+      "documentType": "Microflow",
+      "message": "Microflow 'Order_Place' has 17 activities (convention max: 15). Split into sub-microflows."
+    },
+    {
+      "rule": "CONV009",
+      "document": "Simulation.Courier_Advance",
+      "documentType": "Microflow",
+      "message": "Microflow 'Courier_Advance' has 20 activities (convention max: 15). Split into sub-microflows."
+    },
+    {
+      "rule": "CONV009",
+      "document": "Simulation.Demo_Clear",
+      "documentType": "Microflow",
+      "message": "Microflow 'Demo_Clear' has 16 activities (convention max: 15). Split into sub-microflows."
+    },
+    {
+      "rule": "CONV009",
+      "document": "Simulation.Kitchen_GetStatus",
+      "documentType": "Microflow",
+      "message": "Microflow 'Kitchen_GetStatus' has 17 activities (convention max: 15). Split into sub-microflows."
+    },
+    {
+      "rule": "CONV009",
+      "document": "Simulation.SeedOrder_BuildTimeline",
+      "documentType": "Microflow",
+      "message": "Microflow 'SeedOrder_BuildTimeline' has 24 activities (convention max: 15). Split into sub-microflows."
+    },
+    {
+      "rule": "CONV009",
+      "document": "Simulation.Traffic_Spawn",
+      "documentType": "Microflow",
+      "message": "Microflow 'Traffic_Spawn' has 24 activities (convention max: 15). Split into sub-microflows."
+    },
+    {
+      "rule": "CONV009",
+      "document": "Storefront.Checkout_FillAmounts",
+      "documentType": "Microflow",
+      "message": "Microflow 'Checkout_FillAmounts' has 16 activities (convention max: 15). Split into sub-microflows."
+    },
+    {
+      "rule": "CONV009",
+      "document": "Storefront.Home_FillOrder",
+      "documentType": "Microflow",
+      "message": "Microflow 'Home_FillOrder' has 19 activities (convention max: 15). Split into sub-microflows."
+    },
+    {
+      "rule": "CONV009",
+      "document": "Storefront.Item_Get",
+      "documentType": "Microflow",
+      "message": "Microflow 'Item_Get' has 18 activities (convention max: 15). Split into sub-microflows."
+    },
+    {
+      "rule": "CONV009",
+      "document": "Storefront.Payment_Fill",
+      "documentType": "Microflow",
+      "message": "Microflow 'Payment_Fill' has 19 activities (convention max: 15). Split into sub-microflows."
+    },
+    {
+      "rule": "CONV012",
+      "document": "Ordering.Coupon_Check",
+      "documentId": "0ad6ad6e-6ae6-41d0-ae72-714cfe03a8ec",
+      "documentType": "microflow",
+      "message": "Exclusive split in 'Ordering.Coupon_Check' is captioned with its whole condition ($Coupon/IsDeliveryOnly and $OrderType = Ordering.OrderType.PICKUP). Studio Pro draws the caption inside the diamond, where a long condition wraps mid-token."
+    },
+    {
+      "rule": "CONV012",
+      "document": "Ordering.Coupon_Check",
+      "documentId": "0ad6ad6e-6ae6-41d0-ae72-714cfe03a8ec",
+      "documentType": "microflow",
+      "message": "Exclusive split in 'Ordering.Coupon_Check' is captioned with its whole condition ($Coupon/ValidUntil != empty and $Coupon/ValidUntil \u003c [%CurrentDateTime%]). Studio Pro draws the caption inside the diamond, where a long condition wraps mid-token."
+    },
+    {
+      "rule": "CONV012",
+      "document": "Ordering.Totals_Calculate",
+      "documentId": "113bfc47-b387-4c59-adf3-4043f4f344ea",
+      "documentType": "microflow",
+      "message": "Exclusive split in 'Ordering.Totals_Calculate' is captioned with its whole condition ($Totals/CouponState = Ordering.CouponState.APPLIED). Studio Pro draws the caption inside the diamond, where a long condition wraps mid-token."
+    },
+    {
+      "rule": "CONV012",
+      "document": "Simulation.Courier_Advance",
+      "documentId": "66c1517d-c906-437c-9f90-b7c0364f44e6",
+      "documentType": "microflow",
+      "message": "Exclusive split in 'Simulation.Courier_Advance' is captioned with its whole condition ($Courier/CourierStatus = Simulation.CourierStatus.AT_STORE and $Elapsed \u003e= 5). Studio Pro draws the caption inside the diamond, where a long condition wraps mid-token."
+    },
+    {
+      "rule": "CONV012",
+      "document": "Simulation.Courier_Advance",
+      "documentId": "66c1517d-c906-437c-9f90-b7c0364f44e6",
+      "documentType": "microflow",
+      "message": "Exclusive split in 'Simulation.Courier_Advance' is captioned with its whole condition ($Courier/CourierStatus = Simulation.CourierStatus.DELIVERING and $Elapsed \u003e= $Trip). Studio Pro draws the caption inside the diamond, where a long condition wraps mid-token."
+    },
+    {
+      "rule": "CONV012",
+      "document": "Simulation.Courier_Advance",
+      "documentId": "66c1517d-c906-437c-9f90-b7c0364f44e6",
+      "documentType": "microflow",
+      "message": "Exclusive split in 'Simulation.Courier_Advance' is captioned with its whole condition ($Courier/CourierStatus = Simulation.CourierStatus.RETURNING and $Elapsed \u003e= $Trip). Studio Pro draws the caption inside the diamond, where a long condition wraps mid-token."
+    },
+    {
+      "rule": "CONV012",
+      "document": "Storefront.Home_FillOrder",
+      "documentId": "ce305c73-1120-4121-9838-e5d4149dfd02",
+      "documentType": "microflow",
+      "message": "Exclusive split in 'Storefront.Home_FillOrder' is captioned with its whole condition ($Order/OrderStatus = Ordering.OrderStatus.PAYMENT_FAILED). Studio Pro draws the caption inside the diamond, where a long condition wraps mid-token."
+    },
+    {
+      "rule": "CONV012",
+      "document": "Storefront.Track_FillBanner",
+      "documentId": "fc697434-f882-4cca-aee6-7e8025cc273e",
+      "documentType": "microflow",
+      "message": "Exclusive split in 'Storefront.Track_FillBanner' is captioned with its whole condition ($Status = Ordering.OrderStatus.DELIVERED or $Status = Ordering.OrderStatus.PICKED_UP). Studio Pro draws the caption inside the diamond, where a long condition wraps mid-token."
+    },
+    {
+      "rule": "CONV012",
+      "document": "Storefront.Track_FillBanner",
+      "documentId": "fc697434-f882-4cca-aee6-7e8025cc273e",
+      "documentType": "microflow",
+      "message": "Exclusive split in 'Storefront.Track_FillBanner' is captioned with its whole condition ($Status = Ordering.OrderStatus.PAYMENT_FAILED). Studio Pro draws the caption inside the diamond, where a long condition wraps mid-token."
+    },
+    {
+      "rule": "CONV028",
+      "document": "Storefront.Payment",
+      "documentId": "795bf91c-954d-40d1-8457-ee84a23d613c",
+      "documentType": "page",
+      "message": "Page Storefront.Payment loads the same data 3 times: 'lv59', 'lv141', 'lv175' (microflow Storefront.Payment_ListLog). Each is a separate microflow call on every page load."
+    },
+    {
+      "rule": "DESIGN001",
+      "document": "Catalog.Build",
+      "documentType": "Entity",
+      "message": "Entity 'Build' has 29 attributes (max: 10). Consider splitting into smaller entities."
+    },
+    {
+      "rule": "DESIGN001",
+      "document": "Catalog.OptionView",
+      "documentType": "Entity",
+      "message": "Entity 'OptionView' has 18 attributes (max: 10). Consider splitting into smaller entities."
+    },
+    {
+      "rule": "DESIGN001",
+      "document": "Catalog.PizzaOption",
+      "documentType": "Entity",
+      "message": "Entity 'PizzaOption' has 14 attributes (max: 10). Consider splitting into smaller entities."
+    },
+    {
+      "rule": "DESIGN001",
+      "document": "Catalog.Product",
+      "documentType": "Entity",
+      "message": "Entity 'Product' has 45 attributes (max: 10). Consider splitting into smaller entities."
+    },
+    {
+      "rule": "DESIGN001",
+      "document": "Ordering.CartLine",
+      "documentType": "Entity",
+      "message": "Entity 'CartLine' has 21 attributes (max: 10). Consider splitting into smaller entities."
+    },
+    {
+      "rule": "DESIGN001",
+      "document": "Ordering.Checkout",
+      "documentType": "Entity",
+      "message": "Entity 'Checkout' has 26 attributes (max: 10). Consider splitting into smaller entities."
+    },
+    {
+      "rule": "DESIGN001",
+      "document": "Ordering.CheckoutDraft",
+      "documentType": "Entity",
+      "message": "Entity 'CheckoutDraft' has 12 attributes (max: 10). Consider splitting into smaller entities."
+    },
+    {
+      "rule": "DESIGN001",
+      "document": "Ordering.CustomerOrder",
+      "documentType": "Entity",
+      "message": "Entity 'CustomerOrder' has 58 attributes (max: 10). Consider splitting into smaller entities."
+    },
+    {
+      "rule": "DESIGN001",
+      "document": "Ordering.OrderLine",
+      "documentType": "Entity",
+      "message": "Entity 'OrderLine' has 11 attributes (max: 10). Consider splitting into smaller entities."
+    },
+    {
+      "rule": "DESIGN001",
+      "document": "Ordering.PaymentAttempt",
+      "documentType": "Entity",
+      "message": "Entity 'PaymentAttempt' has 11 attributes (max: 10). Consider splitting into smaller entities."
+    },
+    {
+      "rule": "DESIGN001",
+      "document": "Ordering.Totals",
+      "documentType": "Entity",
+      "message": "Entity 'Totals' has 17 attributes (max: 10). Consider splitting into smaller entities."
+    },
+    {
+      "rule": "DESIGN001",
+      "document": "Simulation.SeedOrder",
+      "documentType": "Entity",
+      "message": "Entity 'SeedOrder' has 24 attributes (max: 10). Consider splitting into smaller entities."
+    },
+    {
+      "rule": "DESIGN001",
+      "document": "Storefront.CartRow",
+      "documentType": "Entity",
+      "message": "Entity 'CartRow' has 16 attributes (max: 10). Consider splitting into smaller entities."
+    },
+    {
+      "rule": "DESIGN001",
+      "document": "Storefront.CartView",
+      "documentType": "Entity",
+      "message": "Entity 'CartView' has 23 attributes (max: 10). Consider splitting into smaller entities."
+    },
+    {
+      "rule": "DESIGN001",
+      "document": "Storefront.CheckoutView",
+      "documentType": "Entity",
+      "message": "Entity 'CheckoutView' has 54 attributes (max: 10). Consider splitting into smaller entities."
+    },
+    {
+      "rule": "DESIGN001",
+      "document": "Storefront.ConfChoice",
+      "documentType": "Entity",
+      "message": "Entity 'ConfChoice' has 12 attributes (max: 10). Consider splitting into smaller entities."
+    },
+    {
+      "rule": "DESIGN001",
+      "document": "Storefront.ConfView",
+      "documentType": "Entity",
+      "message": "Entity 'ConfView' has 42 attributes (max: 10). Consider splitting into smaller entities."
+    },
+    {
+      "rule": "DESIGN001",
+      "document": "Storefront.ConfirmView",
+      "documentType": "Entity",
+      "message": "Entity 'ConfirmView' has 16 attributes (max: 10). Consider splitting into smaller entities."
+    },
+    {
+      "rule": "DESIGN001",
+      "document": "Storefront.HomeView",
+      "documentType": "Entity",
+      "message": "Entity 'HomeView' has 25 attributes (max: 10). Consider splitting into smaller entities."
+    },
+    {
+      "rule": "DESIGN001",
+      "document": "Storefront.MenuView",
+      "documentType": "Entity",
+      "message": "Entity 'MenuView' has 22 attributes (max: 10). Consider splitting into smaller entities."
+    },
+    {
+      "rule": "DESIGN001",
+      "document": "Storefront.PaymentView",
+      "documentType": "Entity",
+      "message": "Entity 'PaymentView' has 21 attributes (max: 10). Consider splitting into smaller entities."
+    },
+    {
+      "rule": "DESIGN001",
+      "document": "Storefront.ReceiptView",
+      "documentType": "Entity",
+      "message": "Entity 'ReceiptView' has 32 attributes (max: 10). Consider splitting into smaller entities."
+    },
+    {
+      "rule": "DESIGN001",
+      "document": "Storefront.ShellView",
+      "documentType": "Entity",
+      "message": "Entity 'ShellView' has 15 attributes (max: 10). Consider splitting into smaller entities."
+    },
+    {
+      "rule": "DESIGN001",
+      "document": "Storefront.TrackView",
+      "documentType": "Entity",
+      "message": "Entity 'TrackView' has 54 attributes (max: 10). Consider splitting into smaller entities."
+    },
+    {
+      "rule": "MDL-FLOW01",
+      "document": "Storefront.Conf_Get",
+      "documentId": "f96c8cb9-8672-4fba-b884-f07a69c8b65b",
+      "documentType": "microflow",
+      "message": "'Storefront.Conf_Get': 2 branches of a decision at (1010, 200) rejoin at one shared point before the decision's own merge, so the block cannot be nested. DESCRIBE renders it as nested IFs and drops the path that enters the shared part early — the described flow is not the flow you drew [recombinable, overlap 7 node(s)]"
+    },
+    {
+      "rule": "MPR019",
+      "document": "Catalog.DeliveryZone",
+      "documentType": "entity",
+      "message": "'Catalog.DeliveryZone.IsActive' is filtered on by an XPath constraint (retrieve action in Ordering.Checkout_CheckZone) and no index leads with it, so each query scans the table."
+    },
+    {
+      "rule": "MPR019",
+      "document": "Catalog.OptionView",
+      "documentType": "entity",
+      "message": "'Catalog.OptionView.Code' is filtered on by an XPath constraint (retrieve action in Catalog.Product_RefreshDerived) and no index leads with it, so each query scans the table."
+    },
+    {
+      "rule": "MPR019",
+      "document": "Catalog.OptionView",
+      "documentType": "entity",
+      "message": "'Catalog.OptionView.IsActive' is filtered on by an XPath constraint (retrieve action in Simulation.Build_CreateRandom) and no index leads with it, so each query scans the table."
+    },
+    {
+      "rule": "MPR019",
+      "document": "Catalog.OptionView",
+      "documentType": "entity",
+      "message": "'Catalog.OptionView.IsInStock' is filtered on by an XPath constraint (retrieve action in Simulation.Build_CreateRandom) and no index leads with it, so each query scans the table."
+    },
+    {
+      "rule": "MPR019",
+      "document": "Catalog.OptionView",
+      "documentType": "entity",
+      "message": "'Catalog.OptionView.OptionGroup' is filtered on by an XPath constraint (retrieve action in Simulation.Build_CreateRandom) and no index leads with it, so each query scans the table."
+    },
+    {
+      "rule": "MPR019",
+      "document": "Catalog.Product",
+      "documentType": "entity",
+      "message": "'Catalog.Product.IsFeatured' is filtered on by an XPath constraint (widget in Storefront.Home) and no index leads with it, so each query scans the table."
+    },
+    {
+      "rule": "MPR019",
+      "document": "Catalog.Product",
+      "documentType": "entity",
+      "message": "'Catalog.Product.IsOrderable' is filtered on by an XPath constraint (retrieve action in Simulation.Build_CreateRandom) and no index leads with it, so each query scans the table."
+    },
+    {
+      "rule": "MPR019",
+      "document": "Catalog.Product",
+      "documentType": "entity",
+      "message": "'Catalog.Product.PriceMedium' is filtered on by an XPath constraint (retrieve action in Simulation.Traffic_Spawn) and no index leads with it, so each query scans the table."
+    },
+    {
+      "rule": "MPR019",
+      "document": "Catalog.Product",
+      "documentType": "entity",
+      "message": "'Catalog.Product.Status' is filtered on by an XPath constraint (access rule in Catalog.Product) and no index leads with it, so each query scans the table."
+    },
+    {
+      "rule": "MPR019",
+      "document": "Catalog.RecipeView",
+      "documentType": "entity",
+      "message": "'Catalog.RecipeView.IngredientCode' is filtered on by an XPath constraint (retrieve action in Storefront.Conf_ToggleIngredient) and no index leads with it, so each query scans the table."
+    },
+    {
+      "rule": "MPR019",
+      "document": "Catalog.RecipeView",
+      "documentType": "entity",
+      "message": "'Catalog.RecipeView.IsInStock' is filtered on by an XPath constraint (retrieve action in Storefront.Conf_ToggleIngredient) and no index leads with it, so each query scans the table."
+    },
+    {
+      "rule": "MPR019",
+      "document": "Catalog.RecipeView",
+      "documentType": "entity",
+      "message": "'Catalog.RecipeView.IsRemovable' is filtered on by an XPath constraint (retrieve action in Storefront.Conf_ToggleIngredient) and no index leads with it, so each query scans the table."
+    },
+    {
+      "rule": "MPR019",
+      "document": "Catalog.RecipeView",
+      "documentType": "entity",
+      "message": "'Catalog.RecipeView.ProductCode' is filtered on by an XPath constraint (retrieve action in Catalog.Build_CalculatePizza) and no index leads with it, so each query scans the table."
+    },
+    {
+      "rule": "MPR019",
+      "document": "Ordering.CartLine",
+      "documentType": "entity",
+      "message": "'Ordering.CartLine.LineNo' is filtered on by an XPath constraint (retrieve action in Storefront.Conf_Commit) and no index leads with it, so each query scans the table."
+    },
+    {
+      "rule": "MPR019",
+      "document": "Ordering.CartLine",
+      "documentType": "entity",
+      "message": "'Ordering.CartLine.ProductCode' is filtered on by an XPath constraint (retrieve action in Storefront.Conf_Get) and no index leads with it, so each query scans the table."
+    },
+    {
+      "rule": "MPR019",
+      "document": "Ordering.CompletedOrder",
+      "documentType": "entity",
+      "message": "'Ordering.CompletedOrder.CompletedAt' is filtered on by an XPath constraint (retrieve action in Simulation.Kitchen_GetStatus) and no index leads with it, so each query scans the table."
+    },
+    {
+      "rule": "MPR019",
+      "document": "Ordering.CustomerOrder",
+      "documentType": "entity",
+      "message": "'Ordering.CustomerOrder.CourierCode' is filtered on by an XPath constraint (retrieve action in Simulation.Courier_Dispatch) and no index leads with it, so each query scans the table."
+    },
+    {
+      "rule": "MPR019",
+      "document": "Ordering.CustomerOrder",
+      "documentType": "entity",
+      "message": "'Ordering.CustomerOrder.QueuedAt' is filtered on by an XPath constraint (retrieve action in Ordering.Order_QueuePosition) and no index leads with it, so each query scans the table."
+    },
+    {
+      "rule": "MPR019",
+      "document": "Ordering.CustomerOrder",
+      "documentType": "entity",
+      "message": "'Ordering.CustomerOrder.StatusSince' is filtered on by an XPath constraint (retrieve action in Simulation.Demo_Housekeeping) and no index leads with it, so each query scans the table."
+    },
+    {
+      "rule": "MPR019",
+      "document": "Ordering.LogLine",
+      "documentType": "entity",
+      "message": "'Ordering.LogLine.IsCustomerVisible' is filtered on by an XPath constraint (retrieve action in Storefront.Log_List) and no index leads with it, so each query scans the table."
+    },
+    {
+      "rule": "MPR019",
+      "document": "Ordering.OrderAccess",
+      "documentType": "entity",
+      "message": "'Ordering.OrderAccess.WasPlaced' is filtered on by an XPath constraint (retrieve action in Ordering.Payment_Approve) and no index leads with it, so each query scans the table."
+    },
+    {
+      "rule": "MPR019",
+      "document": "Ordering.PaymentAttempt",
+      "documentType": "entity",
+      "message": "'Ordering.PaymentAttempt.AttemptStatus' is filtered on by an XPath constraint (retrieve action in Ordering.Order_Cancel) and no index leads with it, so each query scans the table."
+    },
+    {
+      "rule": "MPR019",
+      "document": "Ordering.StatusChange",
+      "documentType": "entity",
+      "message": "'Ordering.StatusChange.FromStatus' is filtered on by an XPath constraint (retrieve action in Storefront.Receipt_ListHistory) and no index leads with it, so each query scans the table."
+    },
+    {
+      "rule": "MPR019",
+      "document": "Simulation.Courier",
+      "documentType": "entity",
+      "message": "'Simulation.Courier.CourierStatus' is filtered on by an XPath constraint (retrieve action in Simulation.Courier_Dispatch) and no index leads with it, so each query scans the table."
+    },
+    {
+      "rule": "MPR019",
+      "document": "Simulation.Oven",
+      "documentType": "entity",
+      "message": "'Simulation.Oven.IsOnline' is filtered on by an XPath constraint (retrieve action in Simulation.Kitchen_StartBaking) and no index leads with it, so each query scans the table."
+    },
+    {
+      "rule": "QUAL004",
+      "document": "Storefront.ServerError",
+      "documentType": "Page",
+      "message": "Page 'ServerError' is not shown from any microflow."
+    },
+    {
+      "rule": "QUAL004",
+      "document": "Storefront.Tracking_Link",
+      "documentType": "Page",
+      "message": "Page 'Tracking_Link' is not shown from any microflow."
+    },
+    {
+      "rule": "SEC004",
+      "document": "ProjectSecurity",
+      "documentType": "security",
+      "message": "Guest access is enabled. Review entity access rules granted to the anonymous user role - any unconstrained READ exposes data to unauthenticated users (DIVD-2022-00019)."
+    },
+    {
+      "rule": "SEC010",
+      "document": "Storefront.Home",
+      "documentType": "page",
+      "message": "List view 'lv138' on page Storefront.Home lists Catalog.Product, which user role 'Guest' may read only through an XPath-constrained rule — it renders just the rows the constraint allows"
+    }
+  ]
+}

@@ -136,6 +136,38 @@ BEGIN
   CHANGE $Session ("CouponCode" = empty) COMMIT;
 END;
 
+/** Takes what was ordered out of the cart. What the guest added after placing the order stays, with the coupon unless this order used it. */
+CREATE OR MODIFY MICROFLOW Ordering."Cart_RemoveOrdered" ($Session: Ordering."GuestSession", $Order: Ordering."CustomerOrder") FOLDER 'Cart'
+BEGIN
+  CALL JAVA ACTION Ordering."Object_Lock" (EntityType = Ordering."GuestSession", Target = $Session);
+  RETRIEVE $Lines FROM Ordering."CartLine" WHERE Ordering.CartLine_GuestSession = $Session;
+  RETRIEVE $OrderLines FROM Ordering."OrderLine" WHERE Ordering.OrderLine_CustomerOrder = $Order;
+  $Ordered = CREATE LIST OF Ordering."CartLine";
+  $Reduced = CREATE LIST OF Ordering."CartLine";
+  LOOP $OrderLine IN $OrderLines BEGIN
+    $Line = FIND $Lines WHERE $currentObject/ConfigKey = $OrderLine/ConfigKey;
+    @caption 'Still in the cart?'
+    IF $Line != empty THEN
+      DECLARE $Left Integer = $Line/Quantity - $OrderLine/Quantity;
+      @caption 'More than ordered?'
+      IF $Left > 0 THEN
+        CHANGE $Line ("Quantity" = $Left, "LineTotal" = $Line/UnitPrice * $Left);
+        ADD $Line TO $Reduced;
+      ELSE
+        ADD $Line TO $Ordered;
+      END IF;
+    END IF;
+  END LOOP;
+  $LineCount = COUNT $Lines;
+  $OrderedCount = COUNT $Ordered;
+  COMMIT $Reduced;
+  DELETE $Ordered;
+  @caption 'Coupon used or cart empty?'
+  IF $LineCount = $OrderedCount or $Order/CouponCode = $Session/CouponCode THEN
+    CHANGE $Session ("CouponCode" = empty) COMMIT;
+  END IF;
+END;
+
 /** Checks a coupon in the order of BR-PRICE-06 (exists, expired, minimum, delivery only) and writes state and message to the totals. */
 CREATE OR MODIFY MICROFLOW Ordering."Coupon_Check" ($Code: String, $OrderType: Enumeration(Ordering."OrderType"), $Totals: Ordering."Totals") RETURNS Catalog."Coupon" AS $Coupon FOLDER 'Pricing'
 BEGIN

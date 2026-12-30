@@ -42,9 +42,15 @@ module.exports.align = region => region.evaluate(element => {
     element.style.visibility = 'visible';
     const dialog = element.closest('.modal, .g-modal'); // centred with a transform that ends on half a pixel
     if (dialog && innerWidth > 700) Object.assign(dialog.style, { transform: 'none', top: '10px', left: '10px', margin: '0' });
-    // Text snaps to whole pixels in the layout, so the position moves and not a transform.
-    const y = element.getBoundingClientRect().y + window.scrollY;
     if (getComputedStyle(element).position === 'static') element.style.position = 'relative';
-    element.style.top = `${(parseFloat(getComputedStyle(element).top) || 0) + Math.ceil(y) - y}px`;
+    // Text snaps to whole pixels in the layout, so the position moves and not a transform. Content that arrives later
+    // above the region shifts it again, so this goes on until the page closes.
+    const snap = () => {
+        const y = element.getBoundingClientRect().y + window.scrollY;
+        const rest = Math.ceil(y - 0.01) - y;
+        if (Math.abs(rest) > 0.01) element.style.top = `${(parseFloat(getComputedStyle(element).top) || 0) + rest}px`;
+        requestAnimationFrame(snap);
+    };
+    snap();
     element.scrollIntoView({ block: 'nearest' });
 });

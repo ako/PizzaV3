@@ -87,6 +87,8 @@ CREATE OR MODIFY MICROFLOW Simulation."Demo_Clear" () FOLDER 'Demo'
 BEGIN
   RETRIEVE $Sessions FROM Ordering."GuestSession";
   DELETE $Sessions;
+  RETRIEVE $Failures FROM Ordering."LookupFailure";
+  DELETE $Failures;
   RETRIEVE $Orders FROM Ordering."CustomerOrder";
   DELETE $Orders;
   RETRIEVE $Events FROM Simulation."SimEvent";
