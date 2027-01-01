@@ -6,6 +6,14 @@
  */
 const WIDE = [1440], ALL = [1440, 834, 390];
 const card = name => `.pcard:has-text("${name}")`;
+// The incident code holds the date and a random part. A test that compares it would depend on the calendar, so the code of the
+// app is replaced by the one in the reference picture of that width.
+const INCIDENTS = { 1440: 'ERR-20261229-235731-4560', 834: 'ERR-20261229-235731-DA68', 390: 'ERR-20261229-235730-30DB' };
+const sameIncident = async ({ page }) => {
+    const code = page.locator('.g-err-head').getByText(/^ERR-\d{8}-\d{6}-[0-9A-F]{4}$/);
+    await code.waitFor();
+    await code.evaluate((element, text) => { element.textContent = text; }, INCIDENTS[page.viewportSize().width]);
+};
 // An address that a prepare function opens itself is left out (app: null): two openings in a row would start two sessions.
 const lookUp = number => shop => shop.lookUp(number).then(() => shop.page.locator('.g-trk').waitFor());
 const receipt = number => shop => lookUp(number)(shop).then(() => shop.page.goto('/p/receipt/' + number));
@@ -29,7 +37,7 @@ module.exports = [
     { name: 'lookup', proto: 'SCR-10-track-order-lookup.html', app: '/p/track', regions: { form: ['form.panel', ALL, '.g-lookup .g-panel'], title: ['h1', ALL, '.g-lookup h1'] } },
     { name: 'receipt', proto: 'SCR-13-order-detail-and-receipt.html?id=MX-1014', app: null, prepare: receipt('MX-1014'), regions: { lines: ['.tablewrap', ALL], address: ['.panel:has-text("Delivered to")', ALL], history: ['.panel:has-text("Status history")', ALL] } },
     { name: 'not-found', proto: 'SCR-40-not-found.html', app: '/p/not-found', regions: { head: ['.err-head', ALL], trace: ['.term', ALL], actions: ['.err-actions', ALL] } },
-    { name: 'error', proto: 'SCR-41-unexpected-error.html', app: '/p/error', regions: { title: ['.err-head', ALL], trace: ['.term', ALL] } }
+    { name: 'error', proto: 'SCR-41-unexpected-error.html', app: '/p/error', prepare: sameIncident, regions: { title: ['.err-head', ALL], trace: ['.term', ALL] } }
 ];
 module.exports.appSelector = selector => selector.replace(/\.(?=[a-z])/g, '.g-').replace(/\.g-(is-|mx-)/g, '.$1');
 module.exports.height = width => (width < 700 ? 844 : 900);

@@ -60,20 +60,24 @@ Together 61 criteria, 4 on average per story, with at least one negative case fo
 
 | App | Commit | Met, first 61 | Met, harder 22 | Not met | Unstable | Other wording |
 |---|---|---|---|---|---|---|
-| PizzaV3 | b5d7f20 | 61 | being repeated | | | 0 |
+| PizzaV3 | b5d7f20 | 61 | 20 | 2 | 0 | 0 |
+| PizzaV3, after the fixes | a7febc6 | 61 | 22 | 0 | 0 | 0 |
 | PizzaV4 | 5b4d3b6 | 56 | 22 | 0 | 0 | 5 |
 | PizzaV5 | a81decf | 60 | 21 | 1 | 1 | 0 |
 
-- PizzaV3 shows the standard Mendix error box when the connection drops while a page loads, and does not link the
+- PizzaV3 at b5d7f20 shows the standard Mendix error box when the connection drops while a page loads, and does not link the
   messages of the checkout to their fields for a screen reader.
+  Both were fixed after this measurement. Compare other builds with the first row: the fixes were made knowing these tests.
 - PizzaV5 copies a tracking link with a stray `}` in it, so the copied link does not open. Its connection banner sometimes
   stays after the connection is back.
-- The first complete run of PizzaV3 with the harder criteria was thrown away: sessions that were not ended used up the
+- Two complete runs of PizzaV3 with the harder criteria were thrown away: sessions that were not ended used up the
   trial licence, and the app refused new visitors. Signing out is now tried again from a fresh page. When a page does not
-  open at all, look for "Maximum number of sessions" in the log of the app before blaming it.
+  open at all, look for "Maximum number of sessions" in the log of the app before blaming it,
+  and start a complete run only when no session is open (`system$session` in its database).
 
 Do the tests notice faults? Seven wrong values were planted in the database of PizzaV5 (a price, an extra's price, a distance,
 a coupon percentage, an expiry date, a sold-out mark and a product name): all seven were found.
+No faults were planted for the 22 harder criteria; they found the three faults above that fail every time.
 
 ## What they do not measure
 

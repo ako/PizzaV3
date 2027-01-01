@@ -61,8 +61,7 @@
             <div class="c-muted mt-8" if="@MoreLabel != ''">{MoreLabel}</div></div>
         </div>
         <div class="dbg-foot"><div class="between"><span class="c-secondary">Total Output:</span><span class="price">{TotalLabel}</span></div>
-          <a class="btn btn-success btn-block" on="page:Checkout" href="/p/checkout" disabled="not(@HasItems)" if="@HasItems" label="Go to checkout"><i n="terminal" class="md"/>EXECUTE ORDER</a>
-          <a class="btn btn-success btn-block" disabled="true" if="not(@HasItems)" label="Go to checkout" hint="Your manifest is empty. Import a module first."><i n="terminal" class="md"/>EXECUTE ORDER</a>
+          <a class="btn btn-success btn-block" on="page:Checkout" href="/p/checkout" disabled="not(@HasItems)" label="Go to checkout" hint="{CheckoutHint}"><i n="terminal" class="md"/>EXECUTE ORDER</a>
           <button class="btn btn-ghost btn-block mt-8" on="page:Cart" label="Open cart">cat MANIFEST.LOCK</button>
           <div class="t-micro c-muted" style="text-align:center">build: mission-kitchen · {ProductCount} modules in production</div></div>
       </aside>

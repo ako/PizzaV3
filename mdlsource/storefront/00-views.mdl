@@ -39,7 +39,8 @@ CREATE OR MODIFY NON-PERSISTENT ENTITY Storefront."MenuView" (
   "OnlyVegetarian": Boolean DEFAULT false, "OnlyVegan": Boolean DEFAULT false, "OnlySpicy": Boolean DEFAULT false,
   "PizzaCount": Integer DEFAULT 0, "SideCount": Integer DEFAULT 0, "DrinkCount": Integer DEFAULT 0, "DessertCount": Integer DEFAULT 0, "ProductCount": Integer DEFAULT 0,
   "ResultCount": Integer DEFAULT 0, "ResultLabel": String(120), "FileName": String(20), "HasNoMatch": Boolean DEFAULT false, "HasNoFiltered": Boolean DEFAULT false,
-  "ItemCount": Integer DEFAULT 0, "HasItems": Boolean DEFAULT false, "InstalledLabel": String(60), "TotalLabel": String(20), "SubtotalLabel": String(20), "MoreLabel": String(20)
+  "ItemCount": Integer DEFAULT 0, "HasItems": Boolean DEFAULT false, "InstalledLabel": String(60), "TotalLabel": String(20), "SubtotalLabel": String(20), "MoreLabel": String(20),
+  "CheckoutHint": String(100)
 );
 
 /** One cart line as text. */

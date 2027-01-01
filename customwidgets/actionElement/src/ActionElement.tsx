@@ -1,8 +1,10 @@
-import { MouseEvent, ReactElement, ReactNode, useSyncExternalStore } from "react";
+import { MouseEvent, ReactElement, ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
 import { DynamicValue } from "mendix";
 import { ActionElementContainerProps } from "../typings/ActionElementProps";
 
 const NAVIGATED = "gp-navigated";
+/** How long a press on a link that is not available yet is remembered. */
+const REMEMBER_MS = 3000;
 
 /** The router changes the address without an event; this announces it once for all links. */
 function subscribe(listener: () => void): () => void {
@@ -55,6 +57,31 @@ export function ActionElement(props: ActionElementContainerProps): ReactElement 
     const path = useSyncExternalStore(subscribe, () => window.location.pathname);
     const active = props.activePaths ? isActive(props.activePaths, path) : false;
 
+    // The link to the checkout becomes available when the cart has been updated. A visitor who adds an item and presses it at
+    // once is faster than that; the press then counts as soon as the link is ready, unless something else is pressed first.
+    const pressedAt = useRef(0);
+    const waiting = disabled || !action?.canExecute;
+    useEffect(() => {
+        if (!waiting && pressedAt.current > 0) {
+            const inTime = Date.now() - pressedAt.current < REMEMBER_MS;
+            pressedAt.current = 0;
+            if (inTime) {
+                action?.execute();
+            }
+        }
+    }, [waiting, action]);
+    useEffect(() => {
+        const forget = (): void => {
+            pressedAt.current = 0;
+        };
+        document.addEventListener("pointerdown", forget, true);
+        document.addEventListener("keydown", forget, true);
+        return () => {
+            document.removeEventListener("pointerdown", forget, true);
+            document.removeEventListener("keydown", forget, true);
+        };
+    }, []);
+
     const onClick = (e: MouseEvent): void => {
         e.stopPropagation();
         if (props.asLink) {
@@ -62,6 +89,8 @@ export function ActionElement(props: ActionElementContainerProps): ReactElement 
         }
         if (!disabled && !busy && action?.canExecute) {
             action.execute();
+        } else if (props.asLink && waiting && action) {
+            pressedAt.current = Date.now();
         }
     };
 

@@ -155,6 +155,35 @@
         hold();
     }
 
+    // The client has no property that links the message under a field to its text box; a screen reader needs that (US-284).
+    var messageIds = 0;
+    function linkMessages() {
+        document.querySelectorAll(".g-field").forEach(function (field) {
+            var input = field.querySelector("input, textarea");
+            var message = field.querySelector(".g-field-error");
+            if (input && message) {
+                message.id = message.id || "gp-message-" + ++messageIds;
+                input.setAttribute("aria-invalid", "true");
+                input.setAttribute("aria-describedby", message.id);
+                input.gpMessage = true;
+            } else if (input && input.gpMessage) {
+                input.removeAttribute("aria-invalid");
+                input.removeAttribute("aria-describedby");
+                input.gpMessage = false;
+            }
+        });
+    }
+    var linkPlanned = false;
+    new MutationObserver(function () {
+        if (!linkPlanned) {
+            linkPlanned = true;
+            window.setTimeout(function () {
+                linkPlanned = false;
+                linkMessages();
+            }, 0);
+        }
+    }).observe(document.body, { childList: true, subtree: true });
+
     // The order log follows new lines, unless the reader has scrolled up (US-123).
     window.setInterval(function () {
         document.querySelectorAll(".g-logbox").forEach(function (box) {
@@ -185,6 +214,26 @@
             element.textContent = String(Math.floor(left / 60)).padStart(2, "0") + ":" + String(left % 60).padStart(2, "0");
         });
     }, 500);
+
+    // When the code or the data of a page cannot be loaded, the client opens its standard box from a private function, past mx.ui.
+    // The box is closed here before the browser draws it, and our own message takes its place (US-289).
+    new MutationObserver(function () {
+        document.querySelectorAll(".mx-dialog-error:not([data-gp-closed])").forEach(function (box) {
+            var button = box.querySelector(".mx-dialog-footer button");
+            if (!button) {
+                return;
+            }
+            box.setAttribute("data-gp-closed", "");
+            var isConnection = /connection error/i.test(box.textContent);
+            button.click();
+            if (!isConnection) {
+                showProblem("error");
+            } else if (Date.now() - lastPress < 5000) {
+                // Without a recent press it was a refresh in the background; the connection check tells the visitor about that.
+                notify("That action could not be sent. Check your connection and try again.");
+            }
+        });
+    }).observe(document.body, { childList: true, subtree: true });
 
     var attempts = 0;
     var timer = window.setInterval(function () {

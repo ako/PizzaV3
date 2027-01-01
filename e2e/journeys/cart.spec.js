@@ -45,3 +45,23 @@ test('US-089 an order needs more than drinks', async ({ page, shop }) => {
     await expect(shop.drawer).toContainText("Drinks-only orders can't be deployed.");
     await expect(shop.drawer.getByLabel('Go to checkout')).toHaveAttribute('aria-disabled', 'true');
 });
+
+for (const [place, link] of [['header', '.g-app-header a:has-text("./checkout.yml")'], ['side panel', 'a:has-text("EXECUTE ORDER")']]) {
+    test(`US-063 US-288 a press on the checkout link in the ${place} counts while the cart is still being updated`, async ({ page, shop }) => {
+        await shop.menu();
+        await page.route('**/xas/**', async route => { await new Promise(done => setTimeout(done, 500)); await route.continue().catch(() => {}); });
+        await shop.card('Root Pizza').locator('.g-btn-primary').click();
+        await page.locator(link).first().click();
+        await expect(page).toHaveURL(/\/p\/checkout/, { timeout: 10000 });
+        await expect(shop.execute).toBeVisible({ timeout: 10000 });
+    });
+}
+
+test('US-063 a press on the disabled checkout link is forgotten after something else was pressed', async ({ page, shop }) => {
+    await shop.menu();
+    await page.locator('.g-app-header a:has-text("./checkout.yml")').click();
+    await shop.add('Root Pizza');
+    await expect(shop.cartButton).toHaveAttribute('aria-label', /1 items/);
+    await page.waitForTimeout(1500);
+    await expect(page).toHaveURL(/\/p\/menu/);
+});
