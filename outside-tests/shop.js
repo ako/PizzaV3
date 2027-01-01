@@ -216,6 +216,12 @@ class Shop {
     }
 
     /** Ends the session of this visitor; sessions that stay open count for the licence. */
+    /** Closes the dialog on top: with its close button if a mouse can reach one, otherwise with Escape. */
+    async closeDialog() {
+        const close = this.button(/close/i, this.dialog);
+        const clicked = (await close.count()) > 0 && (await close.click({ timeout: 2000 }).then(() => true, () => false));
+        if (!clicked) await this.page.keyboard.press('Escape');
+    }
     async leave() {
         const page = this.page;
         await page.context().setOffline(false);

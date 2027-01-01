@@ -105,8 +105,7 @@ test.describe('US-285 Conflicting change in another tab', () => {
     test('a retry in two tabs makes one attempt', async ({ shop }) => {
         await pay(shop, /0002/);
         await shop.sees(/PAYMENT_FAILED/i, shop.dialog, 12000);
-        const close = shop.button(/close/i, shop.dialog);
-        if (await close.count()) await close.click(); else await shop.page.keyboard.press('Escape');
+        await shop.closeDialog();
         await expect(shop.dialog).toBeHidden();
         await shop.navigate('./track.log');
         await shop.sees(/PAYMENT_FAILED/i, shop.main);

@@ -64,12 +64,16 @@ Together 61 criteria, 4 on average per story, with at least one negative case fo
 | PizzaV3, after the fixes | a7febc6 | 61 | 22 | 0 | 0 | 0 |
 | PizzaV4 | 5b4d3b6 | 56 | 22 | 0 | 0 | 5 |
 | PizzaV5 | a81decf | 60 | 21 | 1 | 1 | 0 |
+| PizzaV7 (Mendix CLI) | 935e084 | 58 | 22 | 0 | 0 | 3 |
 
 - PizzaV3 at b5d7f20 shows the standard Mendix error box when the connection drops while a page loads, and does not link the
   messages of the checkout to their fields for a screen reader.
   Both were fixed after this measurement. Compare other builds with the first row: the fixes were made knowing these tests.
 - PizzaV5 copies a tracking link with a stray `}` in it, so the copied link does not open. Its connection banner sometimes
   stays after the connection is back.
+- PizzaV7 first failed two criteria through a mistake in these tests. They clicked the close button of the payment sheet, which
+  PizzaV7 offers to screen readers only, and did not try Escape. `closeDialog()` in `shop.js` now does. Only the two stories
+  concerned (US-104, US-285) were run again. The sheet of PizzaV7 closes with Escape or a click beside it, but shows no button for it.
 - Two complete runs of PizzaV3 with the harder criteria were thrown away: sessions that were not ended used up the
   trial licence, and the app refused new visitors. Signing out is now tried again from a fresh page. When a page does not
   open at all, look for "Maximum number of sessions" in the log of the app before blaming it,
