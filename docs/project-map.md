@@ -55,7 +55,7 @@ They depend on each other in one direction: Storefront → Simulation → Orderi
 | `./mxcli verify` | the standard step, see `CLAUDE.md` |
 | `tools/app.sh [speed]` | (re)starts the app; also ends all sessions |
 | `tools/browser-tests.sh [journeys\|visual\|reset] [filter]` | journeys and pixel comparison on a freshly started app at speed 10; `KEEP_APP=1` skips the restart |
-| `outside-tests/run.sh name=url` | 15 stories tested only through the browser, to compare this app with others built from the same stories; see its README |
+| `outside-tests/run.sh name=url` | stories tested only through the browser, to compare this app with others built from the same stories; see its README |
 | `tools/visual-diff.py [filter]` | after a failed comparison: expected, actual and difference side by side in one picture |
 
 Before writing MDL, read `docs/mdl-cheat-sheet.md`. Surprises about the platform are in `FINDINGS.md`.

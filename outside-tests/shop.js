@@ -10,7 +10,8 @@ const plain = text => text.replace(/[\u2212\u2013\u2014]/g, '-').replace(/[\u201
 const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 class Shop {
-    constructor(page) { this.page = page; }
+    /** On a phone the bottom tabs Source, Deploy and Trace replace the links of the header (US-003). */
+    constructor(page, { phone = false } = {}) { this.page = page; this.phone = phone; }
 
     // --- reading
 
@@ -36,10 +37,16 @@ class Shop {
 
     async open() {
         await this.page.goto('');
-        await this.page.getByText('./menu.ts').filter({ visible: true }).first().waitFor({ timeout: 20000 });
+        await this.page.getByText(this.phone ? 'Source' : './menu.ts').filter({ visible: true }).first().waitFor({ timeout: 20000 });
         await this.page.waitForTimeout(1000); // nobody clicks sooner
     }
-    async navigate(label) { await this.page.getByText(label, { exact: true }).filter({ visible: true }).first().click(); }
+    async navigate(label) {
+        if (this.phone && label === './checkout.yml') { await this.cart(); return this.button(/go to checkout|proceed to/i).click(); }
+        if (this.phone) return this.tab({ './menu.ts': 'Source', './track.log': 'Trace' }[label]).click();
+        await this.page.getByText(label, { exact: true }).filter({ visible: true }).first().click();
+    }
+    /** A tab at the bottom of the phone screen; an icon may precede its label. */
+    tab(label) { return this.page.locator('a, button, [role=tab]').filter({ hasText: new RegExp(`^[^&]*${label}(?![a-z])`), visible: true }).last(); }
     async menu(category) {
         await this.navigate('./menu.ts');
         await this.importButton().first().waitFor();
@@ -102,6 +109,7 @@ class Shop {
     /** A product has arrived when a message says so; the message is a criterion of its own (US-010). */
     async count(product) { await this.sees(new RegExp(`${escape(product)}[^.]*added|added[^.]*${escape(product)}`, 'i')); }
     async cart() {
+        if (this.phone) { await this.tab('Deploy').click(); return this.sees(/manifest\.lock/i); }
         if (!/manifest\.lock/i.test(await this.read(this.dialog)))
             await this.page.getByRole('banner').first().locator('a, button, [role=button]').and(this.page.locator('[aria-label*="cart" i]')).first().click();
         await this.sees(/manifest\.lock/i, this.dialog);
@@ -183,6 +191,16 @@ class Shop {
         await this.sees(/deployment successful/i, undefined, 15000);
         return number;
     }
+    /** The personal link, as the copy button gives it. */
+    async trackingLink() {
+        await this.button(/copy tracking link/i, this.dialog).click();
+        await expect.poll(() => this.page.evaluate(() => navigator.clipboard.readText())).toMatch(/^http/);
+        return this.page.evaluate(() => navigator.clipboard.readText());
+    }
+    /** Every request to the server takes this much longer. */
+    async slow(milliseconds) {
+        await this.page.route('**/xas/**', async route => { await new Promise(done => setTimeout(done, milliseconds)); await route.continue().catch(() => {}); });
+    }
     async track() {
         await this.button(/monitor pipeline|^track this order/i).click();
         await this.sees(/deployment_status/i, this.main);
@@ -213,6 +231,11 @@ class Shop {
 }
 
 const test = base.test.extend({
+    phone: async ({ browser, baseURL }, use) => {
+        const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, permissions: ['clipboard-read', 'clipboard-write'] });
+        const shop = new Shop(await context.newPage(), { phone: true });
+        await shop.open(); await use(shop); await shop.leave(); await context.close();
+    },
     shop: async ({ page }, use) => { const shop = new Shop(page); await shop.open(); await use(shop); await shop.leave(); },
     /** Lets other people, each on a computer of their own, do something; one after the other, because of the licence. */
     stranger: async ({ browser, baseURL }, use) => {

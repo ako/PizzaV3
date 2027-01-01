@@ -1,6 +1,6 @@
 # Outside tests
 
-Fifteen stories, tested from the outside, to compare apps that were built from the same
+Stories tested from the outside, to compare apps that were built from the same
 [111 stories](https://mxbench.mecowhy.dev/stories.html). An agent that tests its own work decides for itself
 what is enough; these tests are the same for every app, whatever tool or agent built it.
 
@@ -13,7 +13,7 @@ outside-tests/run.sh v3=http://127.0.0.1:8103/ v4=http://127.0.0.1:8104/       #
 GREP=US-087 outside-tests/run.sh v3=http://127.0.0.1:8103/                      # one story
 ```
 
-It takes about six minutes, also for three apps together. Playwright must be installed. Each app gets
+It takes about ten minutes, also for three apps together. Playwright must be installed. Each app gets
 `results/<name>/score.json` and `output.txt`; screenshots of failures are in `results/<name>/artifacts/`.
 
 ## Rules for these tests
@@ -47,6 +47,15 @@ A failure is a reason to look, not a verdict: open the screenshot before blaming
 
 Together 61 criteria, 4 on average per story, with at least one negative case for each story that has one.
 
+`stories/harder.spec.js` adds 22 criteria that are easy to miss (run only these with `FILE=harder`):
+
+| Area | Criteria |
+|---|---|
+| Phone | a complete order, no sideways scrolling at 320 pixels, price bar in view, resizing keeps what was entered |
+| Slow or broken connection | quick changes, double click on the order button, connection dropped while a page loads |
+| Two tabs or computers | rollback and retry in two tabs, tracking link, altered tracking link |
+| Less common rules | third failed payment, gateway timeout, coupon replaced or paused, pickup and back, five extras, merging lines, checkout errors, back button, sixth lookup |
+
 ## First measurement, 1 January 2027
 
 | App | Commit | Met | Other wording | Unstable | Not met |
@@ -62,6 +71,6 @@ a coupon percentage, an expiry date, a sold-out mark and a product name): all se
 
 ## What they do not measure
 
-Looks, speed, security below the screen, maintainability, phones, and the other 96 stories.
+Looks, speed, security below the screen, maintainability, and the criteria of most other stories.
 They were written by the agent that built PizzaV3, from the story texts; the wording of some checks was widened after
 seeing that another app said the same thing differently.
