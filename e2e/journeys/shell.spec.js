@@ -62,3 +62,20 @@ test('US-287 connection lost: banner, refused action and recovery', async ({ pag
     await expect(page.getByText('CONNECTION_LOST //')).toHaveCount(0);
     await expect(shop.cartButton).toHaveAttribute('aria-label', /0 items/);
 });
+
+for (const [moment, wait] of [['its code', 0], ['its data', 50]]) {
+    test(`US-289 US-287 connection lost while a page loads ${moment}: our message, not the standard box`, async ({ page, context }) => {
+        await page.goto('/');
+        await page.locator('.g-app-header').waitFor();
+        await page.waitForLoadState('networkidle');
+        await page.getByText('./menu.ts').first().click();
+        if (wait) await page.waitForTimeout(wait);
+        await context.setOffline(true);
+        await expect(page.locator('.g-toast.g-error')).toContainText('could not be sent');
+        await page.waitForTimeout(3000);
+        await expect(page.locator('.mx-dialog')).toHaveCount(0);
+        await context.setOffline(false);
+        await page.getByText('./menu.ts').first().click();
+        await expect(page.locator('.g-pcard')).toHaveCount(12, { timeout: 15000 });
+    });
+}

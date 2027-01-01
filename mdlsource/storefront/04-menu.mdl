@@ -99,7 +99,8 @@ BEGIN
   $Subtotal = CALL MICROFLOW Catalog."Money_Format" (Amount = $Totals/Subtotal);
   CHANGE $View ("ItemCount" = $Totals/ItemCount, "HasItems" = $Totals/ItemCount > 0, "TotalLabel" = $Total, "SubtotalLabel" = $Subtotal,
     "InstalledLabel" = '[INFO] ' + toString($Totals/ItemCount) + (if $Totals/ItemCount = 1 then ' dependency' else ' dependencies') + ' installed.',
-    "MoreLabel" = if $LineCount > 8 then '… ' + toString($LineCount - 8) + ' more' else '');
+    "MoreLabel" = if $LineCount > 8 then '… ' + toString($LineCount - 8) + ' more' else '',
+    "CheckoutHint" = if $Totals/ItemCount > 0 then '' else 'Your manifest is empty. Import a module first.');
 END;
 
 CREATE OR MODIFY MICROFLOW Storefront."Menu_RefreshCart" ($View: Storefront."MenuView") FOLDER 'Menu'

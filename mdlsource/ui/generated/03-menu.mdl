@@ -262,40 +262,33 @@ CREATE OR MODIFY SNIPPET Storefront.Menu_Content FOLDER 'Menu' (Params: ( $View:
               dynamictext t171 (Content: 'Total Output:', Class: 'g-c-secondary')
               dynamictext t172 (Content: '{1}', ContentParams: ({1} = TotalLabel), Class: 'g-price')
             }
-            actionelement a173 (Class: 'g-btn g-btn-success g-btn-block', Visible: $currentObject/HasItems, OnClick: SHOW PAGE Storefront.Checkout, asLink: true, href: '/p/checkout', label: 'Go to checkout', disabledWhen: 'not($currentObject/HasItems)') {
+            actionelement a173 (Class: 'g-btn g-btn-success g-btn-block', OnClick: SHOW PAGE Storefront.Checkout, asLink: true, href: '/p/checkout', label: 'Go to checkout', hint: '{1}', hintParams: ({1} = CheckoutHint), disabledWhen: 'not($currentObject/HasItems)') {
               template s174 {
                 container i175 (Class: 'g-ms gi-terminal g-md') {
                 }
                 dynamictext t176 (Content: 'EXECUTE ORDER')
               }
             }
-            actionelement a177 (Class: 'g-btn g-btn-success g-btn-block', Visible: not($currentObject/HasItems), OnClick: NOTHING, asLink: true, label: 'Go to checkout', hint: 'Your manifest is empty. Import a module first.', disabledWhen: 'true') {
+            actionelement a177 (Class: 'g-btn g-btn-ghost g-btn-block g-mt-8', OnClick: SHOW PAGE Storefront.Cart, label: 'Open cart') {
               template s178 {
-                container i179 (Class: 'g-ms gi-terminal g-md') {
-                }
-                dynamictext t180 (Content: 'EXECUTE ORDER')
+                dynamictext t179 (Content: 'cat MANIFEST.LOCK')
               }
             }
-            actionelement a181 (Class: 'g-btn g-btn-ghost g-btn-block g-mt-8', OnClick: SHOW PAGE Storefront.Cart, label: 'Open cart') {
-              template s182 {
-                dynamictext t183 (Content: 'cat MANIFEST.LOCK')
-              }
-            }
-            dynamictext t184 (Content: 'build: mission-kitchen · {1} modules in production', ContentParams: ({1} = ProductCount), Class: 'g-text g-t-micro g-c-muted u-text-align-center')
+            dynamictext t180 (Content: 'build: mission-kitchen · {1} modules in production', ContentParams: ({1} = ProductCount), Class: 'g-text g-t-micro g-c-muted u-text-align-center')
           }
         }
       }
     }
-    container c185 (Class: 'g-phone-cartbar', Visible: $currentObject/HasItems) {
-      container i186 (Class: 'g-ms gi-inventory_2 g-c-primary') {
+    container c181 (Class: 'g-phone-cartbar', Visible: $currentObject/HasItems) {
+      container i182 (Class: 'g-ms gi-inventory_2 g-c-primary') {
       }
-      container c187 (Class: 'u-flex-1 u-min-width-0') {
-        dynamictext t188 (Content: 'PACKAGE_RESOLVED ({1})', ContentParams: ({1} = ItemCount), Class: 'g-text g-t-micro g-c-secondary')
-        dynamictext t189 (Content: '{1}', ContentParams: ({1} = SubtotalLabel), Class: 'g-text g-price')
+      container c183 (Class: 'u-flex-1 u-min-width-0') {
+        dynamictext t184 (Content: 'PACKAGE_RESOLVED ({1})', ContentParams: ({1} = ItemCount), Class: 'g-text g-t-micro g-c-secondary')
+        dynamictext t185 (Content: '{1}', ContentParams: ({1} = SubtotalLabel), Class: 'g-text g-price')
       }
-      actionelement a190 (Class: 'g-btn g-btn-primary', OnClick: SHOW PAGE Storefront.Cart, label: 'Open cart') {
-        template s191 {
-          dynamictext t192 (Content: 'deploy >')
+      actionelement a186 (Class: 'g-btn g-btn-primary', OnClick: SHOW PAGE Storefront.Cart, label: 'Open cart') {
+        template s187 {
+          dynamictext t188 (Content: 'deploy >')
         }
       }
     }

@@ -45,7 +45,7 @@ They depend on each other in one direction: Storefront → Simulation → Orderi
 | Place | Content |
 |---|---|
 | `theme/web/gp/` | design tokens, components and screens; class names start with `g-` |
-| `theme/web/js/app-frame.js` | what the Mendix client does not offer: error page, offline messages, queue for quick presses, focus |
+| `theme/web/js/app-frame.js` | what the Mendix client does not offer: error page, offline messages, closing the standard error box, field messages for screen readers, queue for quick presses, focus |
 | `customwidgets/` | source of the two own widgets; the built `.mpk` files are in `widgets/` |
 
 ## Checking a change

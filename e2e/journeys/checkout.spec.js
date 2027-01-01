@@ -29,10 +29,16 @@ test('US-085 US-284 field messages, focus on the first error, and correcting the
     await expect(page.locator('.g-co')).toContainText('ADDRESS_LINE_1 is required');
     await expect(page.locator('.g-co')).toContainText('CONTACT_NAME is required');
     await expect(shop.field('ADDRESS_LINE_1').locator('input')).toBeFocused();
+    for (const [name, message] of Object.entries({ ADDRESS_LINE_1: 'ADDRESS_LINE_1 is required', CONTACT_NAME: 'CONTACT_NAME is required' })) {
+        await expect(shop.field(name).locator('input')).toHaveAttribute('aria-invalid', 'true');
+        await expect(shop.field(name).locator('input')).toHaveAccessibleDescription(new RegExp(message));
+    }
     const count = await page.locator('.g-co .g-field-error').count();
     expect(count).toBeGreaterThanOrEqual(5);
     await shop.fill({ STATE: 'ca', ...ADDRESS, ...GUEST });
     await expect(page.locator('.g-co .g-field-error')).toHaveCount(0);
+    await expect(page.locator('.g-co input[aria-invalid="true"]')).toHaveCount(0);
+    await expect(shop.field('ADDRESS_LINE_1').locator('input')).toHaveAccessibleDescription('');
     await expect(shop.field('STATE').locator('input')).toHaveValue('CA');
     await expect(shop.field('CONTACT_PHONE').locator('input')).toHaveValue('(415) 555-0199');
     await page.reload();
