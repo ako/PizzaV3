@@ -107,7 +107,7 @@ class Shop {
         }
     }
     /** A product has arrived when a message says so; the message is a criterion of its own (US-010). */
-    async count(product) { await this.sees(new RegExp(`${escape(product)}[^.]*added|added[^.]*${escape(product)}`, 'i')); }
+    async count(product) { const name = escape(product), done = '(added|imported)'; await this.sees(new RegExp(`${name}[^.]*${done}|${done}[^.]*${name}|built ${name}|${name} is already in`, 'i')); }
     async cart() {
         if (this.phone) { await this.tab('Deploy').click(); return this.sees(/manifest\.lock/i); }
         if (!/manifest\.lock/i.test(await this.read(this.dialog)))

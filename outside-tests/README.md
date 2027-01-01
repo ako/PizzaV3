@@ -64,6 +64,7 @@ Together 61 criteria, 4 on average per story, with at least one negative case fo
 | PizzaV3, after the fixes | a7febc6 | 61 | 22 | 0 | 0 | 0 |
 | PizzaV4 | 5b4d3b6 | 56 | 22 | 0 | 0 | 5 |
 | PizzaV5 | a81decf | 60 | 21 | 1 | 1 | 0 |
+| PizzaV6 | 2806456 | 60 | 22 | 1 | 0 | 0 |
 | PizzaV7 (Mendix CLI) | 935e084 | 58 | 22 | 0 | 0 | 3 |
 
 - PizzaV3 at b5d7f20 shows the standard Mendix error box when the connection drops while a page loads, and does not link the
@@ -74,6 +75,11 @@ Together 61 criteria, 4 on average per story, with at least one negative case fo
 - PizzaV7 first failed two criteria through a mistake in these tests. They clicked the close button of the payment sheet, which
   PizzaV7 offers to screen readers only, and did not try Escape. `closeDialog()` in `shop.js` now does. Only the two stories
   concerned (US-104, US-285) were run again. The sheet of PizzaV7 closes with Escape or a click beside it, but shows no button for it.
+- PizzaV6 shows its 404 page for a tracked order after Escape closes the dialog to cancel it. Its button "Keep order" and a click
+  beside the dialog work.
+- PizzaV6 first met only 25 criteria, because these tests demanded the word "added" in a message for which US-010 gives a text
+  as an example, and a tip option whose name starts with the percentage. Both now accept other words ("Imported", "Built",
+  "Tip 15 percent"). The row is a complete run after that. The other apps were not run again: the tests only accept more.
 - Two complete runs of PizzaV3 with the harder criteria were thrown away: sessions that were not ended used up the
   trial licence, and the app refused new visitors. Signing out is now tried again from a fresh page. When a page does not
   open at all, look for "Maximum number of sessions" in the log of the app before blaming it,

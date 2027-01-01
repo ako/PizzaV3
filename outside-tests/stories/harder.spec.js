@@ -187,13 +187,13 @@ test.describe('US-081 Choose delivery or pickup', () => {
         await shop.cart(); await shop.coupon('GITHUB_STUDENT'); await shop.sees(/-\$3\.22/, shop.dialog); await shop.closeCart();
         await shop.checkout();
         await shop.enter({ ADDRESS_LINE_1: '2290 Mission Street', ZIP_CODE: '94105' });
-        await shop.pick(/^20/);
+        await shop.pick(/^(tip )?20/i);
         await shop.pick(/^pickup/i);
         await shop.sees(/exec_total \$19\.85/i, shop.main);
         await expect(shop.field('ADDRESS_LINE_1')).toBeHidden();
         await shop.pick(/^delivery/i);
         await expect(shop.field('ADDRESS_LINE_1')).toHaveValue('2290 Mission Street');
-        await expect(shop.page.getByRole('radio', { name: /^20/ })).toBeChecked();
+        await expect(shop.page.getByRole('radio', { name: /^(tip )?20/i })).toBeChecked();
     });
 });
 

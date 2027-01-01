@@ -106,14 +106,14 @@ test.describe('US-087 Order summary and total', () => {
     test('example A: delivery with 15% tip is $68.62', async ({ shop }) => {
         await shop.fill(A);
         await shop.checkout();
-        await shop.details(); await shop.pick(/^15/);
+        await shop.details(); await shop.pick(/^(tip )?15/i);
         await shop.sees([/subtotal_payload \$55\.50/i, /transit[_ ]fee[^$]*\$0\.00/i, /sales_tax[^$]*\$4\.79/i, /courier[_ ]tip \(?15%\)? \$8\.33/i, /exec_total \$68\.62/i], shop.main);
     });
     test('example B: with a coupon the total is $26.58', async ({ shop }) => {
         await shop.fill(B);
         await shop.cart(); await shop.coupon('GITHUB_STUDENT'); await shop.sees(/-\$3\.22/, shop.dialog); await shop.closeCart();
         await shop.checkout();
-        await shop.details(); await shop.pick(/^15/);
+        await shop.details(); await shop.pick(/^(tip )?15/i);
         await shop.sees([/\$21\.49/, /discount \(?GITHUB_STUDENT\)? -\$3\.22/i, /transit[_ ]fee[^$]*\$3\.99/i, /sales_tax[^$]*\$1\.58/i, /courier[_ ]tip \(?15%\)? \$2\.74/i, /exec_total \$26\.58/i], shop.main);
     });
     test('example D: pickup without a coupon is $20.36', async ({ shop }) => {
@@ -126,9 +126,9 @@ test.describe('US-087 Order summary and total', () => {
     test('another tip changes the total at once', async ({ shop }) => {
         await shop.fill(B);
         await shop.checkout();
-        await shop.pick(/^0 ?%/);
+        await shop.pick(/^(tip )?0 ?(%|percent)/i);
         await shop.sees(/exec_total \$27\.33/i, shop.main);
-        await shop.pick(/^20/);
+        await shop.pick(/^(tip )?20/i);
         await shop.sees([/courier[_ ]tip \(?20%\)? \$4\.30/i, /exec_total \$31\.63/i], shop.main);
     });
 });
