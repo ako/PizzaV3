@@ -218,15 +218,20 @@ class Shop {
     /** Ends the session of this visitor; sessions that stay open count for the licence. */
     async leave() {
         const page = this.page;
-        try {
-            await page.context().setOffline(false);
-            await page.route('**/*', route => (/"logout"/.test(route.request().postData() || '') ? route.continue() : route.abort()));
-            await page.waitForTimeout(400);
-            await Promise.all([
-                page.waitForResponse(answer => /logout/.test(answer.request().postData() || ''), { timeout: 4000 }),
-                page.evaluate(() => { (window.mx.session.logout || window.mx.logout).call(window.mx.session); })
-            ]);
-        } catch (error) { console.log(`session not ended: ${error.message.split('\n')[0]}`); }
+        await page.context().setOffline(false);
+        for (const attempt of [1, 2]) {
+            try {
+                // A page that lost its connection cannot sign out any more: then do it from a fresh one.
+                if (attempt === 2) { await page.unrouteAll({ behavior: 'ignoreErrors' }); await page.goto('/'); await page.waitForTimeout(3000); }
+                await page.route('**/*', route => (/"logout"/.test(route.request().postData() || '') ? route.continue() : route.abort()));
+                await page.waitForTimeout(400);
+                await Promise.all([
+                    page.waitForResponse(answer => /logout/.test(answer.request().postData() || ''), { timeout: 4000 }),
+                    page.evaluate(() => { (window.mx.session.logout || window.mx.logout).call(window.mx.session); })
+                ]);
+                return;
+            } catch (error) { if (attempt === 2) console.log(`session not ended: ${error.message.split('\n')[0]}`); }
+        }
     }
 }
 
@@ -234,9 +239,9 @@ const test = base.test.extend({
     phone: async ({ browser, baseURL }, use) => {
         const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, permissions: ['clipboard-read', 'clipboard-write'] });
         const shop = new Shop(await context.newPage(), { phone: true });
-        await shop.open(); await use(shop); await shop.leave(); await context.close();
+        try { await shop.open(); await use(shop); } finally { await shop.leave(); } await context.close();
     },
-    shop: async ({ page }, use) => { const shop = new Shop(page); await shop.open(); await use(shop); await shop.leave(); },
+    shop: async ({ page }, use) => { const shop = new Shop(page); try { await shop.open(); await use(shop); } finally { await shop.leave(); } },
     /** Lets other people, each on a computer of their own, do something; one after the other, because of the licence. */
     stranger: async ({ browser, baseURL }, use) => {
         await use(async action => {

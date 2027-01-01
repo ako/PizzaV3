@@ -58,13 +58,19 @@ Together 61 criteria, 4 on average per story, with at least one negative case fo
 
 ## First measurement, 1 January 2027
 
-| App | Commit | Met | Other wording | Unstable | Not met |
-|---|---|---|---|---|---|
-| PizzaV3 | b5d7f20 | 61 | 0 | 0 | 0 |
-| PizzaV4 | 5b4d3b6 | 56 | 5 | 0 | 0 |
-| PizzaV5 | a81decf | 60 | 0 | 1 | 0 |
+| App | Commit | Met, first 61 | Met, harder 22 | Not met | Unstable | Other wording |
+|---|---|---|---|---|---|---|
+| PizzaV3 | b5d7f20 | 61 | being repeated | | | 0 |
+| PizzaV4 | 5b4d3b6 | 56 | 22 | 0 | 0 | 5 |
+| PizzaV5 | a81decf | 60 | 21 | 1 | 1 | 0 |
 
-In the complete run before it PizzaV3 had two unstable results, both a lost click that is now repeated and counted, and PizzaV5 none.
+- PizzaV3 shows the standard Mendix error box when the connection drops while a page loads, and does not link the
+  messages of the checkout to their fields for a screen reader.
+- PizzaV5 copies a tracking link with a stray `}` in it, so the copied link does not open. Its connection banner sometimes
+  stays after the connection is back.
+- The first complete run of PizzaV3 with the harder criteria was thrown away: sessions that were not ended used up the
+  trial licence, and the app refused new visitors. Signing out is now tried again from a fresh page. When a page does not
+  open at all, look for "Maximum number of sessions" in the log of the app before blaming it.
 
 Do the tests notice faults? Seven wrong values were planted in the database of PizzaV5 (a price, an extra's price, a distance,
 a coupon percentage, an expiry date, a sold-out mark and a product name): all seven were found.
