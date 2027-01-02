@@ -23,8 +23,7 @@ test.describe('US-104 Declined card or insufficient funds', () => {
     test('the sheet can be closed and the cart still holds its lines', async ({ shop }) => {
         await pay(shop, /0002/);
         await shop.sees(/PAYMENT_FAILED/i, shop.dialog, 12000);
-        const close = shop.button(/close/i, shop.dialog);
-        if (await close.count()) await close.click(); else await shop.page.keyboard.press('Escape');
+        await shop.closeDialog();
         await shop.seesNot(/PAYMENT_PROTOCOL · MX-/i);
         await shop.open();
         await shop.cart();

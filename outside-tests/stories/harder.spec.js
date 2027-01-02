@@ -105,8 +105,7 @@ test.describe('US-285 Conflicting change in another tab', () => {
     test('a retry in two tabs makes one attempt', async ({ shop }) => {
         await pay(shop, /0002/);
         await shop.sees(/PAYMENT_FAILED/i, shop.dialog, 12000);
-        const close = shop.button(/close/i, shop.dialog);
-        if (await close.count()) await close.click(); else await shop.page.keyboard.press('Escape');
+        await shop.closeDialog();
         await expect(shop.dialog).toBeHidden();
         await shop.navigate('./track.log');
         await shop.sees(/PAYMENT_FAILED/i, shop.main);
@@ -188,13 +187,13 @@ test.describe('US-081 Choose delivery or pickup', () => {
         await shop.cart(); await shop.coupon('GITHUB_STUDENT'); await shop.sees(/-\$3\.22/, shop.dialog); await shop.closeCart();
         await shop.checkout();
         await shop.enter({ ADDRESS_LINE_1: '2290 Mission Street', ZIP_CODE: '94105' });
-        await shop.pick(/^20/);
+        await shop.pick(/^(tip )?20/i);
         await shop.pick(/^pickup/i);
         await shop.sees(/exec_total \$19\.85/i, shop.main);
         await expect(shop.field('ADDRESS_LINE_1')).toBeHidden();
         await shop.pick(/^delivery/i);
         await expect(shop.field('ADDRESS_LINE_1')).toHaveValue('2290 Mission Street');
-        await expect(shop.page.getByRole('radio', { name: /^20/ })).toBeChecked();
+        await expect(shop.page.getByRole('radio', { name: /^(tip )?20/i })).toBeChecked();
     });
 });
 

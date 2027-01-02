@@ -107,7 +107,7 @@ class Shop {
         }
     }
     /** A product has arrived when a message says so; the message is a criterion of its own (US-010). */
-    async count(product) { await this.sees(new RegExp(`${escape(product)}[^.]*added|added[^.]*${escape(product)}`, 'i')); }
+    async count(product) { const name = escape(product), done = '(added|imported)'; await this.sees(new RegExp(`${name}[^.]*${done}|${done}[^.]*${name}|built ${name}|${name} is already in`, 'i')); }
     async cart() {
         if (this.phone) { await this.tab('Deploy').click(); return this.sees(/manifest\.lock/i); }
         if (!/manifest\.lock/i.test(await this.read(this.dialog)))
@@ -216,6 +216,12 @@ class Shop {
     }
 
     /** Ends the session of this visitor; sessions that stay open count for the licence. */
+    /** Closes the dialog on top: with its close button if a mouse can reach one, otherwise with Escape. */
+    async closeDialog() {
+        const close = this.button(/close/i, this.dialog);
+        const clicked = (await close.count()) > 0 && (await close.click({ timeout: 2000 }).then(() => true, () => false));
+        if (!clicked) await this.page.keyboard.press('Escape');
+    }
     async leave() {
         const page = this.page;
         await page.context().setOffline(false);
